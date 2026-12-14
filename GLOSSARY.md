@@ -8,20 +8,35 @@ agent proposes and the user approves.
 **Video**:
 One publishable piece, made from one or more recordings, that becomes one
 upload.
-_Avoid_: project, clip
+_Avoid_: project
 
 **Recording** (_registrazione_; _originale_ when set against the edit):
 One file produced by OBS: the raw material of a video.
 _Avoid_: take, ripresa, footage
 
+**Footage** (_riprese_):
+The clips of one outing, from a GoPro and a phone, in a folder the user
+prepared: the raw material of a video that is not a screencast.
+_Avoid_: recordings (for clips), girato
+
+**Clip** (_clip_):
+One file of the footage, numbered at the start of its name in the order of the
+outing.
+_Avoid_: recording, take
+
 **Scene** (_scena_):
 A part of a video planned as a unit, often recorded as its own recording.
-_Avoid_: segment, part
+_Avoid_: part
 
 **Cut list** (_lista dei tagli_):
 The decision, for every stretch of a video's recordings, to keep it, cut it, or
 speed it up.
 _Avoid_: EDL, timeline
+
+**Segment list** (_segmenti_):
+For footage, the stretches of the clips that make the edit, in order, each with
+its speed, audio, and caption; what it does not list is left out.
+_Avoid_: cut list (for footage), timeline
 
 **Optional cut** (_taglio facoltativo_):
 A cut the agent proposes without being sure of it; it is made only if the user
@@ -29,7 +44,7 @@ asks for it.
 _Avoid_: minor cut, secondary cut
 
 **Edit** (_montaggio_):
-The MP4 rendered from a video's cut list.
+The MP4 rendered from a video's cut list or segment list.
 _Avoid_: render (as a noun), final cut, export
 
 **Join** (_giunzione_):

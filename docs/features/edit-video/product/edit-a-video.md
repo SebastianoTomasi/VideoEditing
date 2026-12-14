@@ -130,6 +130,30 @@ subtitles.
   Recycle Bin; a correction asked for afterwards on one of those videos is
   refused, and the user is told why.
 
+## Footage of an outing
+
+The same feature edits the footage of an outing
+([Recordings handled](../../../product/product-foundation.md#recordings-handled)),
+with these differences:
+
+- **Material:** the clips stay in the user's folder
+  ([ADR 0003](../../../adr/0003-footage-stays-where-the-user-put-it.md)). The
+  agent transcribes their audio once, joined, and samples frames of every clip.
+- **What the user chooses first:** the kind of video (a story of 10–15 minutes,
+  a highlight, a short), where it will be published, and, when it is public,
+  that the people recognizable in it agreed.
+- **Proposal:** a segment list rather than a cut list: the stretches to keep,
+  in the order of the outing, each at normal speed, sped up, or slowed down,
+  with a caption naming the place and time where the story moves on, and a
+  title over the opening and closing shots. The user sees the scenes, what was
+  left out and why (swearing, strangers, private conversations), and the
+  length.
+- **Edit:** a preview first (1080p), then, when the user says it is final, the
+  edit in 4K. Audio is the original one, at -14 LUFS; phone HDR clips are
+  converted to SDR; dark cave clips may be brightened.
+- **Check:** one frame per segment and the transcript of the preview, to find
+  sentences cut at a join and swearing left in.
+
 ## Non-goals
 
 - Shortening pauses inside speech, or jump cuts: apart from waits, the pace
@@ -138,6 +162,7 @@ subtitles.
 
 ## Security screening
 
-`security-new-subject-or-data`: dismissed. The feature uses only the actors,
-subjects, and data classes declared in
+`security-new-subject-or-data`: addressed. The footage of an outing adds the
+people filmed as subjects; their protection (consent confirmed by the user,
+strangers and private conversations flagged) is declared in
 [Data and privacy](../../../product/product-foundation.md#data-and-privacy).

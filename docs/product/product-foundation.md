@@ -13,8 +13,8 @@ transcriber, belongs to Architecture and Implementation.
 
 ## Purpose
 
-VideoEditing turns the user's raw OBS recordings into a video ready to publish,
-without opening a video editor. A coding agent reads the transcript, proposes
+VideoEditing turns the user's raw OBS recordings, or the footage of an outing,
+into a video ready to publish, without opening a video editor. A coding agent reads the transcript, proposes
 what to cut (retakes, misspoken sentences, digressions) and which waits to
 speed up, and joins the recordings in order; scripts render the edit and check
 it. The user decides; the agent does the work.
@@ -26,7 +26,9 @@ out.
 
 - **Edit a video:** the cut list is proposed and approved, the edit is rendered
   and checked, and corrections follow on request
-  ([edit-video](../features/edit-video/product/edit-a-video.md)).
+  ([edit-video](../features/edit-video/product/edit-a-video.md)); for the
+  footage of an outing, the same with a segment list
+  ([Footage of an outing](../features/edit-video/product/edit-a-video.md#footage-of-an-outing)).
 - **Feedback on the spoken text:** with each cut proposal, or alone on
   request, the agent judges what the user says against the playbook
   ([edit-video](../features/edit-video/product/edit-a-video.md)).
@@ -57,9 +59,16 @@ has no graphical interface and no installer. Throughout the documentation,
 
 ## Recordings handled
 
-Only the user's OBS screencasts: the screen with the webcam in a corner, one
-speaker (the user), in Italian. A video can be made of several recordings,
-typically one per scene, joined in order.
+Two kinds:
+
+- **OBS screencasts:** the screen with the webcam in a corner, one speaker
+  (the user), in Italian. A video can be made of several recordings, typically
+  one per scene, joined in order.
+- **Footage of an outing:** clips from a GoPro and a phone, such as a caving
+  trip, with several people speaking Italian, in a folder the user prepared
+  with each clip's number at the start of its name. The edit tells the outing
+  in the order of the clips, with its original audio, and may speed up or slow
+  down stretches.
 
 ## Destination
 
@@ -85,7 +94,9 @@ The system handles the recordings, which show the user's face, voice, and
 screen, and the screen can show other people's data, secrets, and unrelated
 projects. It also handles the transcripts, the cut lists and notes, the edits
 and their subtitles, frames sampled from the recordings, thumbnails, video
-scripts, and a reference photo of the user.
+scripts, and a reference photo of the user. The footage of an outing also
+shows the faces and voices of the people who were there, and of strangers met
+along the way.
 
 - Everything about a video (recordings, transcripts, cut lists, notes, edits,
   subtitles, thumbnails, video scripts) and the reference photo stay on this
@@ -103,18 +114,26 @@ scripts, and a reference photo of the user.
 - The user is the only actor, and the agent acts only on the user's requests.
   People whose data may appear on screen are subjects: their data is what the
   user is not free to publish, and the flags exist for it.
+- People filmed in the footage of an outing are subjects too. Before the
+  proposal the agent asks where the video will be published; when it is
+  public, the user confirms having the consent of the people recognizable in
+  it, and the agent flags strangers, number plates, and private conversations
+  so they can be cut.
 
 ## Compatibility baseline
 
 The system promises the user that:
 
-- an original recording is never modified. It moves only into its video's
-  folder, once the user confirms which recordings make up the video, and it is
+- an original recording or clip is never modified. A clip of an outing never
+  moves either: it stays in the folder where the user put it
+  ([ADR 0003](../adr/0003-footage-stays-where-the-user-put-it.md)). A recording
+  moves only into its video's folder, once the user confirms which recordings make up the video, and it is
   deleted only when the user asks to delete the originals of videos whose edit
   is final, into the Recycle Bin
   ([ADR 0001](../adr/0001-recordings-move-into-the-video-folder.md));
-- while its recordings exist, the same cut list always yields the same edit:
-  the same stretches, in the same order, at the same speeds.
+- while its recordings exist, the same cut list, or the same segment list for
+  footage, always yields the same edit: the same stretches, in the same order,
+  at the same speeds.
 
 ## Non-goals
 
@@ -122,8 +141,9 @@ These are outside the product for now; each would need a new decision:
 
 - a graphical interface, an installer, support for other users, or setups
   other than the one in [Primary user](#primary-user);
-- recordings with several voices (meetings, interviews), phone footage, and
-  languages other than Italian;
+- recordings with several voices (meetings, interviews) other than the
+  footage of an outing, and languages other than Italian;
+- music, voice-over, and color grading beyond lifting dark clips;
 - vertical videos and shorts, kept for later in
   [SebastianoTomasi/VideoEditing#1](https://github.com/SebastianoTomasi/VideoEditing/issues/1);
 - exporting a timeline to a video editor such as DaVinci Resolve or Premiere;

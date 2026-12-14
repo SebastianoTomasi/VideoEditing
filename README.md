@@ -4,7 +4,8 @@ Edit OBS screencasts by talking to a coding agent, without opening a video
 editor. The agent reads the transcript, proposes what to cut (retakes,
 misspoken sentences, digressions) and which waits to speed up, and renders the
 edit only after you approve. It also writes the video script (copione) before
-you record, the YouTube description and tags, and proposes thumbnails.
+you record, the YouTube description and tags, and proposes thumbnails. It can
+also tell an outing (a caving trip, a hike) from its GoPro and phone clips.
 
 It works with [Claude Code](https://claude.com/claude-code) and
 [Codex](https://openai.com/codex), for Italian screencasts with one speaker.
@@ -20,6 +21,8 @@ use it, without support.
 - ffmpeg 7.0+ with ffprobe on the `PATH`, a full build
   (`winget install Gyan.FFmpeg`).
 - OBS Studio 30.2+.
+- For GoPro and phone footage: an NVIDIA GPU, because the edit is encoded with
+  NVENC.
 - The transcriber,
   [SebastianoTomasi/trascrittore](https://github.com/SebastianoTomasi/trascrittore):
   Docker Desktop, about 30 GB of disk, an NVIDIA GPU for speed. See its
@@ -67,6 +70,8 @@ Open the agent in the repository and ask in Italian:
 
 - "scrivimi il copione del video su …": the video script, before recording;
 - "monta il video di stasera": edit tonight's recordings;
+- "montami le clip della GoPro in <cartella>": tell an outing from its clips,
+  which stay in their folder;
 - "dammi un feedback sul testo": feedback on what you said;
 - "fammi la thumbnail": three thumbnails for a final edit.
 
@@ -84,7 +89,8 @@ agent's check for private data on screen. You publish on YouTube yourself.
 
 ## Contributing
 
-- Tests: `python -m unittest discover tests` (no ffmpeg needed).
+- Tests: `python -m unittest discover tests` (no ffmpeg needed). GitHub
+  Actions runs them on every push to `main` and every pull request.
 - The decisions are in [`docs/product/product-foundation.md`](docs/product/product-foundation.md)
   and [`docs/features/`](docs/features/); vocabulary in
   [`GLOSSARY.md`](GLOSSARY.md). Agents start from [`AGENTS.md`](AGENTS.md).

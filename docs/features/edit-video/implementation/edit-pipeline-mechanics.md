@@ -142,3 +142,29 @@ shell, so paths with spaces work.
 
 Most of these choices come from the research in
 [video-editing-repos-research.md](../../../sources/video-editing-repos-research.md).
+
+## The footage scripts
+
+- **`riprese_prepara.py`:** clips are the `.mp4` and `.mov` files of the
+  folder, in name order; the first word of the name is the clip's number and
+  must be unique. `ffprobe` gives each clip's length, frame rate, color
+  transfer (`arib-std-b67` or `smpte2084` is HDR), and rotation from the
+  display matrix. Each clip's audio becomes 16 kHz mono WAV, joined with the
+  concat demuxer; a clip's start in the joined audio is the sum of the WAV
+  lengths before it, which can differ from the video's length. Frames: one
+  every 10 s, at least 3 and at most 24 a clip, 384×216, 25 to a sheet.
+- **`riprese_trascrizione.py`:** a sentence belongs to the clip where it
+  starts; one that runs past the end of its clip is clamped there and marked
+  with the next clip's number, because the joined audio lets a sentence cross
+  two clips.
+- **`riprese_monta.py`:** each segment is its own ffmpeg run (seek, then
+  `setpts` for the speed, `fps=30000/1001`, scale and pad to 16:9), so a
+  correction renders again only the segments whose settings changed; the
+  segments are joined with the concat demuxer and the audio is normalized in
+  the same pass with one-pass `loudnorm` to −14 LUFS and −1.5 dBTP. HDR is
+  converted with `zscale` and `tonemap=hable`. A clip listed in
+  `senza_rotazione` is read with `-noautorotate`, for a GoPro clip whose
+  rotation flag is wrong. Original audio follows the speed through chained
+  `atempo`; ambient audio is the clip's own sound at normal speed from the
+  segment's start. Video is encoded on the GPU: H.264 NVENC at CQ 26 for the
+  1080p preview, HEVC NVENC at CQ 19 for the 2160p edit.
