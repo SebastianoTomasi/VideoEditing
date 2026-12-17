@@ -187,7 +187,8 @@ Most of these choices come from the research in
   whole, a black background track, track V1, and a tractor with Shotcut's
   `mix` and `cairoblend` transitions; times are written as frames, and a
   changed speed is a `timewarp` producer (`<speed>:<path>`). Reading accepts
-  frames, clock time, and SMPTE timecode, takes V1 as the first video track of
+  frames, clock time, and SMPTE timecode, a clock time taken to the nearest
+  frame as MLT does (Shotcut writes it to the millisecond), takes V1 as the first video track of
   the tractor marked `shotcut`, multiplies a timewarp piece's times by its
   speed, and turns a transition (a tractor with two tracks) into a cut in its
   middle, so the length does not change. Each piece takes its settings from

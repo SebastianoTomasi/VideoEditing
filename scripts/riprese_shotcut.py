@@ -223,7 +223,10 @@ def project_xml(segments: list[Segment], copies: dict[str, Path], lengths: dict[
 
 
 def mlt_seconds(value: str) -> float:
-    """An MLT time in seconds: frames ('123'), clock ('00:01:02.345'), or SMPTE ('00:01:02:10')."""
+    """An MLT time in seconds: frames ('123'), clock ('00:01:02.345'), or SMPTE ('00:01:02:10').
+
+    A clock time is rounded to the millisecond; MLT takes the nearest frame, and so does this.
+    """
     v = value.strip()
     if re.fullmatch(r"-?\d+", v):
         return int(v) / FPS
@@ -234,7 +237,7 @@ def mlt_seconds(value: str) -> float:
     match = re.fullmatch(r"(?:(\d+):)?(\d+):(\d+(?:[.,]\d+)?)", v)
     if match:
         h, m, s = match.groups()
-        return int(h or 0) * 3600 + int(m) * 60 + float(s.replace(",", "."))
+        return round((int(h or 0) * 3600 + int(m) * 60 + float(s.replace(",", "."))) * FPS) / FPS
     raise UserError(f"tempo MLT non capito: {value!r}")
 
 

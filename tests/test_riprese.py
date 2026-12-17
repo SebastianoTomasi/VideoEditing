@@ -273,7 +273,9 @@ class ShotcutTests(unittest.TestCase):
 
     def test_mlt_times(self):
         self.assertAlmostEqual(mlt_seconds("30"), 30 / FPS)
-        self.assertAlmostEqual(mlt_seconds("00:01:02.345"), 62.345)
+        # a clock time goes to the nearest frame, as MLT reads it
+        self.assertAlmostEqual(mlt_seconds("00:01:02.345"), 1868 / FPS)
+        self.assertAlmostEqual(mlt_seconds("00:01:24.491"), 2532 / FPS)
         self.assertAlmostEqual(mlt_seconds("00:00:01:15"), 1 + 15 / FPS)
         with self.assertRaises(UserError):
             mlt_seconds("ieri")
