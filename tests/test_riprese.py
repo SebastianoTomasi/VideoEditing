@@ -14,7 +14,12 @@ from riprese_comune import (  # noqa: E402
     Clip, Segment, atempo, audio_filter, check_segments, clip_line, compact_transcript, edit_map,
     list_clips, parse_probe, parse_segments, segment_command, sentences_by_clip, video_filter,
 )
+from riprese_monta import render_plan  # noqa: E402
 from riprese_prepara import frame_times, sheet_layout  # noqa: E402
+from riprese_shotcut import (  # noqa: E402
+    FPS, autosave, carry, clip_start, copy_command, copy_name, mlt_seconds, open_in_shotcut, project_xml,
+    read_project,
+)
 
 
 def gopro(number="001", duration=30.0, start=0.0, **kw):
@@ -169,11 +174,183 @@ class FilterTests(unittest.TestCase):
         quality = {"w": 1920, "h": 1080, "cq": 26, "codec": "h264_nvenc"}
         cmd = segment_command(Segment("023", 1, 3, speed=0.5, audio="ambiente"), gopro("023"),
                               Path("c.mp4"), True, quality, "f", "t", Path("o.mp4"))
-        self.assertLess(cmd.index("-noautorotate"), cmd.index("-i"))
+        # -display_rotation 0, not -noautorotate, which leaves the flag in the output
+        self.assertEqual(cmd[cmd.index("-display_rotation") + 1], "0")
+        self.assertLess(cmd.index("-display_rotation"), cmd.index("-i"))
+        self.assertNotIn("-noautorotate", cmd)
         self.assertEqual(cmd.count("-i"), 2)
         cmd = segment_command(Segment("001", 1, 3), gopro(), Path("c.mp4"), False, quality, "f", "t", Path("o.mp4"))
-        self.assertNotIn("-noautorotate", cmd)
+        self.assertNotIn("-display_rotation", cmd)
         self.assertEqual(cmd.count("-i"), 1)
+
+
+class RenderPlanTests(unittest.TestCase):
+    names = ["000.mp4", "001.mp4", "002.mp4"]
+
+    def test_only_changed_or_missing_segments(self):
+        redo, kept = render_plan(self.names, ["a", "B", "c"], {"000.mp4": "a", "001.mp4": "b", "002.mp4": "c"},
+                                 [True, True, False], None)
+        self.assertEqual(redo, [1, 2])
+        self.assertEqual(kept, {"000.mp4": "a", "001.mp4": "B", "002.mp4": "c"})
+
+    def test_solo_keeps_the_old_signature_of_what_it_skips(self):
+        old = {"000.mp4": "a", "001.mp4": "b", "002.mp4": "c"}
+        redo, kept = render_plan(self.names, ["A", "B", "c"], old, [True, True, True], {1})
+        self.assertEqual(redo, [1])
+        # 000 changed but was skipped: its old signature stays, so the next run renders it
+        self.assertEqual(kept, {"000.mp4": "a", "001.mp4": "B", "002.mp4": "c"})
+
+
+def shotcut_project(entries: str, extra: str = "", track: str = "") -> str:
+    """A project as Shotcut 26.11 saves it: clock times, a main tractor last."""
+    return f"""<?xml version="1.0" standalone="no"?>
+<mlt LC_NUMERIC="C" version="7.43.0" producer="main_bin">
+  <chain id="chain0" out="00:00:29.997">
+    <property name="resource">C:\\video\\copie-shotcut\\001 2026-12-11 GX01.mp4</property>
+    <property name="mlt_service">avformat-novalidate</property>
+    <filter id="filter9"><property name="mlt_service">loudness_meter</property>
+      <property name="shotcut:hidden">1</property></filter>
+  </chain>
+  <chain id="chain1" out="00:00:19.987">
+    <property name="resource">C:/video/copie-shotcut/002 IMG.mp4</property>
+    <property name="mlt_service">avformat-novalidate</property>
+    <link id="link0"><property name="mlt_service">timeremap</property></link>
+  </chain>
+  <producer id="producer0" in="00:00:00.000" out="00:00:07.474">
+    <property name="resource">4:C:/video/copie-shotcut/001 2026-12-11 GX01.mp4</property>
+    <property name="mlt_service">timewarp</property>
+    <property name="warp_speed">4</property>
+    <property name="warp_resource">C:/video/copie-shotcut/001 2026-12-11 GX01.mp4</property>
+  </producer>
+  {extra}
+  <playlist id="background"><entry producer="black" in="00:00:00.000" out="00:00:10.000"/></playlist>
+  <playlist id="playlist0">
+    <property name="shotcut:video">1</property>
+    <property name="shotcut:name">V1</property>
+{entries}
+  </playlist>
+  <playlist id="playlist1">
+    <property name="shotcut:audio">1</property>
+    <property name="shotcut:name">A1</property>
+    {track}
+  </playlist>
+  <tractor id="tractor1" title="Shotcut version 26.11.15" in="00:00:00.000" out="00:00:10.000">
+    <property name="shotcut">1</property>
+    <track producer="background"/>
+    <track producer="playlist0"/>
+    <track producer="playlist1" hide="video"/>
+  </tractor>
+</mlt>
+"""
+
+
+class ShotcutTests(unittest.TestCase):
+    clips = {"001": gopro("001"), "002": iphone("002")}
+
+    def test_copy_name_and_time_of_day(self):
+        self.assertEqual(copy_name(gopro(name="017 2026-12-11 17-41-55 GX013115.MP4")),
+                         "017 2026-12-11 17-41-55 GX013115.mp4")
+        self.assertEqual(clip_start("017 2026-12-11 17-41-55 GX013115.MP4").strftime("%H:%M:%S"), "17:41:55")
+        self.assertIsNone(clip_start("001 2026-12-11 GX013101.MP4"))
+
+    def test_copy_command(self):
+        cmd = copy_command(gopro("023", rotation=-90, name="023 2026-12-11 18-45-50 GX.MP4"),
+                           Path("c.MP4"), Path("o.mp4"), True)
+        graph = cmd[cmd.index("-vf") + 1]
+        self.assertLess(cmd.index("-display_rotation"), cmd.index("-i"))
+        self.assertIn("scale_cuda=1280:720", graph)  # upright as it is: scaled on the GPU
+        self.assertIn("023   %{pts\\:hms}", graph)
+        self.assertIn("gmtime", graph)  # the time of day, from the name
+        self.assertEqual((cmd[cmd.index("-g") + 1], cmd[cmd.index("-bf") + 1]), ("15", "0"))
+        # turned upright by ffmpeg, or HDR: scaled on the CPU, after the rotation or the conversion
+        cmd = copy_command(gopro("005", rotation=-90), Path("c.MP4"), Path("o.mp4"), False)
+        self.assertNotIn("-display_rotation", cmd)
+        self.assertNotIn("scale_cuda", cmd[cmd.index("-vf") + 1])
+        cmd = copy_command(iphone(), Path("c.MOV"), Path("o.mp4"), False)
+        graph = cmd[cmd.index("-vf") + 1]
+        self.assertIn("tonemap=hable", graph)
+        self.assertNotIn("gmtime", graph)
+
+    def test_mlt_times(self):
+        self.assertAlmostEqual(mlt_seconds("30"), 30 / FPS)
+        self.assertAlmostEqual(mlt_seconds("00:01:02.345"), 62.345)
+        self.assertAlmostEqual(mlt_seconds("00:00:01:15"), 1 + 15 / FPS)
+        with self.assertRaises(UserError):
+            mlt_seconds("ieri")
+
+    def test_project_round_trip(self):
+        segments = [Segment("001", 2, 8), Segment("002", 1, 9), Segment("001", 10, 22, speed=4, audio="ambiente"),
+                    Segment("001", 12, 13, speed=0.25, audio="ambiente")]
+        copies = {"001": Path("C:/v/copie-shotcut/001 GX01.mp4"), "002": Path("C:/v/copie-shotcut/002 IMG.mp4")}
+        lengths = {"001": 899, "002": 599}
+        pieces, warnings = read_project(project_xml(segments, copies, lengths))
+        self.assertEqual(warnings, [])
+        self.assertEqual([(p["clip"], p["velocita"]) for p in pieces],
+                         [("001", 1), ("002", 1), ("001", 4), ("001", 0.25)])
+        for p, s in zip(pieces, segments):
+            self.assertAlmostEqual(p["da"], s.start, delta=s.speed / FPS)
+            self.assertAlmostEqual(p["a"], s.end, delta=s.speed / FPS)
+        # the frame grid alone changes nothing
+        again, _ = carry(pieces, segments)
+        self.assertEqual([(s["da"], s["a"]) for s in again], [(2, 8), (1, 9), (10, 22), (12, 13)])
+
+    def test_reads_what_shotcut_saves(self):
+        entries = """    <entry producer="chain0" in="00:00:02.002" out="00:00:04.972"/>
+    <blank length="00:00:01.001"/>
+    <entry producer="producer0" in="00:00:01.001" out="00:00:02.969">
+      <filter id="f1"><property name="shotcut:filter">fadeInBrightness</property></filter>
+    </entry>
+    <entry producer="chain1" in="00:00:00.000" out="00:00:00.968"/>
+    <entry producer="tractor0" in="00:00:00.000" out="00:00:00.967"/>
+    <entry producer="chain0" in="00:00:11.011" out="00:00:12.980"/>"""
+        transition = """<tractor id="tractor0" in="00:00:00.000" out="00:00:00.967">
+    <property name="shotcut:transition">lumaMix</property>
+    <track producer="chain1" in="00:00:01.001" out="00:00:01.968"/>
+    <track producer="chain0" in="00:00:10.010" out="00:00:10.977"/>
+  </tractor>"""
+        pieces, warnings = read_project(shotcut_project(entries, transition,
+                                                        '<entry producer="chain1" in="0" out="10"/>'))
+        self.assertEqual([p["clip"] for p in pieces], ["001", "001", "002", "001"])
+        self.assertAlmostEqual(pieces[0]["a"], 5.005, places=2)
+        self.assertEqual(pieces[1]["velocita"], 4.0)
+        self.assertAlmostEqual(pieces[1]["da"], 4.004, places=2)
+        # the transition: a straight cut in its middle, half a second into each side
+        self.assertAlmostEqual(pieces[2]["a"], 1.001 + 0.5, places=2)
+        self.assertAlmostEqual(pieces[3]["da"], 10.010 + 0.5, places=2)
+        text = " | ".join(warnings)
+        for expected in ("spazio vuoto di 1.0 s", "fadeInBrightness", "timeremap", "transizione",
+                         "traccia audio A1"):
+            self.assertIn(expected, text)
+        self.assertNotIn("loudness_meter", text)  # Shotcut's hidden filters do not count
+
+    def test_settings_follow_the_pieces(self):
+        old = [Segment("001", 0, 10, title="BUCO", fade="entrambe", light=0.2, audio="muto"),
+               Segment("002", 0, 20, caption="Venerdì"), Segment("001", 20, 30, speed=4, audio="ambiente")]
+        pieces = [{"clip": "001", "da": 0, "a": 4, "velocita": 1}, {"clip": "001", "da": 6, "a": 10, "velocita": 1},
+                  {"clip": "001", "da": 20, "a": 30, "velocita": 2}]
+        segments, lost = carry(pieces, old)
+        self.assertEqual(segments[0], {"clip": "001", "da": 0, "a": 4, "audio": "muto", "luce": 0.2,
+                                       "titolo": "BUCO", "dissolvenza": "entrata"})
+        self.assertEqual(segments[1], {"clip": "001", "da": 6, "a": 10, "audio": "muto", "luce": 0.2,
+                                       "dissolvenza": "uscita"})
+        # the speed changed: the audio goes back to the default for the new speed
+        self.assertEqual(segments[2], {"clip": "001", "da": 20, "a": 30, "velocita": 2})
+        self.assertEqual(len(lost), 1)
+        self.assertIn("«Venerdì»", lost[0])
+
+    def test_an_open_project_shows_in_the_window_title(self):
+        title = ('"shotcut.exe","1","Console","1","1 K","Running","PC\\\\u","0:00:01",'
+                 '".Editing/videos/2026-12-11-gita/montaggio.mlt* - 1280x720 29.97fps 2can - Shotcut"')
+        listing = subprocess.CompletedProcess([], 0, stdout=title, stderr="")
+        with mock.patch("riprese_shotcut.run", return_value=listing):
+            self.assertTrue(open_in_shotcut(Path("v/2026-12-11-gita/montaggio.mlt"), Path("v/2026-12-11-gita")))
+            self.assertFalse(open_in_shotcut(Path("v/altra/montaggio.mlt"), Path("v/altra")))
+
+    def test_autosave_is_named_after_the_project_path(self):
+        with mock.patch.dict("os.environ", {"LOCALAPPDATA": "C:/Users/u/AppData/Local"}):
+            path = autosave(Path("C:/v/montaggio.mlt"))
+        self.assertEqual(path.parent.as_posix(), "C:/Users/u/AppData/Local/Meltytech/Shotcut/autosave")
+        self.assertRegex(path.name, r"^[0-9a-f]{32}\.mlt$")
 
 
 class PrepareTests(unittest.TestCase):

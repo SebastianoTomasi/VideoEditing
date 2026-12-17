@@ -33,6 +33,12 @@ The decision, for every stretch of a video's recordings, to keep it, cut it, or
 speed it up.
 _Avoid_: EDL, timeline
 
+**Working copy** (_copia di lavoro_):
+A light copy of a clip that Shotcut plays while the user cuts: upright, in
+SDR, with the clip's number and time on every frame, and the clip's timing.
+The edit is rendered from the clips, never from the copies.
+_Avoid_: proxy
+
 **Segment list** (_segmenti_):
 For footage, the stretches of the clips that make the edit, in order, each with
 its speed, audio, and caption; what it does not list is left out.

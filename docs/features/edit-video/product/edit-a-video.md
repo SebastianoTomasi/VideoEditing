@@ -148,6 +148,18 @@ with these differences:
   title over the opening and closing shots. The user sees the scenes, what was
   left out and why (swearing, strangers, private conversations), and the
   length.
+- **Cutting by hand:** the proposal also opens in Shotcut
+  ([ADR 0004](../../../adr/0004-footage-is-cut-in-shotcut.md)), on one track,
+  with every clip whole beside it, on light copies of the clips that show the
+  clip's number, its time, and the time of day. The user trims, moves,
+  removes, or brings back stretches and changes speeds, then saves; the edit
+  follows the saved project, and each stretch keeps the speed, audio,
+  caption, and title of the segment it came from. What the edit cannot render
+  (other tracks, filters, text, gaps) is reported to the user, and a
+  transition becomes a straight cut.
+- **Corrections:** in Shotcut, or by quoting times of the preview. Each
+  correction keeps the previous segment list with a number, and the previous
+  Shotcut project when the agent writes a new one.
 - **Edit:** a preview first (1080p), then, when the user says it is final, the
   edit in 4K. Audio is the original one, at -14 LUFS; phone HDR clips are
   converted to SDR; dark cave clips may be brightened.

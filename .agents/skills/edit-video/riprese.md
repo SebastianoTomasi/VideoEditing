@@ -18,6 +18,8 @@ The OBS steps of `SKILL.md` do not apply here (no `importa.py`, `prepara.py`,
   number them; do not rename them yourself.
 - Render the preview only after the user approves the segment list, and the
   final edit only when the user says the preview is final.
+- Never write `montaggio.mlt` yourself: `riprese_shotcut.py` writes it, then
+  it is the user's, in Shotcut.
 
 ## Steps
 
@@ -38,9 +40,9 @@ The OBS steps of `SKILL.md` do not apply here (no `importa.py`, `prepara.py`,
    - where it will be published. When it is public, the user confirms the
      consent of the people recognizable in it.
 4. **Look.** Read every sheet in `fotogrammi/` and the transcript per clip.
-   - A clip flagged "ruotata": compare a frame read with and without
-     `-noautorotate`; if the one without is upright, list the clip in
-     `senza_rotazione`.
+   - A clip flagged "ruotata": compare a frame read as usual with one read
+     with `-display_rotation 0`, which ignores the flag; if the second is
+     upright, list the clip in `senza_rotazione`.
    - Find the story: the goal said at the start, the turning points, the
      payoff, the way back.
    - Flag for cutting: strangers' faces when the video is not just for
@@ -71,8 +73,33 @@ The OBS steps of `SKILL.md` do not apply here (no `importa.py`, `prepara.py`,
 6. **Proposal.** Show the user the scenes in order, each with its time span
    and what happens, what you left out and why, the length, and what the
    frame check found. Keep in `note.md` the decisions, the leftovers, and
-   what was removed for privacy. Wait for approval.
-7. **Preview.** Run in the background
+   what was removed for privacy.
+7. **Cut in Shotcut.** The user refines the proposal by hand in Shotcut
+   ([ADR 0004](../../../docs/adr/0004-footage-is-cut-in-shotcut.md)). Right
+   after step 5, run in the background
+   `python scripts/riprese_shotcut.py <video folder> copie`: a light working
+   copy of each clip in `copie-shotcut/`, upright, in SDR, with the clip's
+   number, its time, and the time of day on every frame (GoPro clips take
+   about a sixth of their length). Then run
+   `python scripts/riprese_shotcut.py <video folder> crea`, which writes
+   `montaggio.mlt`, and tell the user, with its full path:
+   - open it in Shotcut: the proposal is on track V1, and every clip whole is
+     in the Playlist, to bring back a stretch;
+   - trim, move, split, or remove pieces on V1, change a speed in
+     Properties, then save with Ctrl+S and say so;
+   - only V1 counts: other tracks, filters, text, and gaps are left out of the
+     edit, and a transition becomes a straight cut in its middle.
+
+   When the user has saved, run
+   `python scripts/riprese_shotcut.py <video folder> leggi`. It writes
+   `segmenti.json` from the project, keeping the previous one as
+   `segmenti-<n>.json`, and gives each piece the speed, audio, caption, and
+   title of the segment it came from. Report every `ATTENZIONE` line: a
+   caption or title whose piece was removed must be placed again if the user
+   wants it. If it says Shotcut has unsaved changes, ask the user to save.
+   The user saving and saying so approves the list; one who approves it
+   without opening Shotcut goes straight to step 8.
+8. **Preview.** Run in the background
    `python scripts/riprese_monta.py <video folder>` (1080p, about a third of
    the edit's length on this PC). Then check it:
    - one frame from the middle of each segment of `montaggio.json` on a sheet,
@@ -83,11 +110,18 @@ The OBS steps of `SKILL.md` do not apply here (no `importa.py`, `prepara.py`,
 
    Report the length and every problem with its time in the preview. Send the
    preview with its path; past 500 MB it shows only in the desktop app.
-8. **Corrections.** Copy `segmenti.json` to `segmenti-<n>.json` with the next
-   free n, change it, run step 7 again: only the segments that changed are
-   rendered again (`--solo 3,7` forces some).
-9. **Final.** When the user says the preview is final:
+9. **Corrections.** The user corrects either in Shotcut, saving and asking
+   you to read it (`leggi`, then step 8), or by quoting times of the preview.
+   For those, map the times with `montaggio.json`; run `leggi` first, so
+   nothing the user did in Shotcut is lost, then copy `segmenti.json` to
+   `segmenti-<n>.json` with the next free n and change it. Ask the user to
+   save and close the project in Shotcut, and run `crea --forza`: it keeps
+   the old project as `montaggio-<n>.mlt` and refuses while Shotcut has it
+   open. Then step 8 again: only the segments that changed are rendered again
+   (`--solo 3,7` forces some).
+10. **Final.** When the user says the preview is final:
    `python scripts/riprese_monta.py <video folder> --qualita finale` (4K
    HEVC, in the background). Then write `descrizione.txt` and `tag.txt` as in
    step 3 and 4 of [Done](SKILL.md#done), with the chapters at the captions,
-   and offer thumbnails.
+   and offer thumbnails. The working copies can then go to the Recycle Bin,
+   with the user's agreement: `copie` makes them again.

@@ -22,7 +22,8 @@ use it, without support.
   (`winget install Gyan.FFmpeg`).
 - OBS Studio 30.2+.
 - For GoPro and phone footage: an NVIDIA GPU, because the edit is encoded with
-  NVENC.
+  NVENC, and Shotcut 26.11+ (`winget install Meltytech.Shotcut`), to cut the
+  agent's proposal by hand.
 - The transcriber,
   [SebastianoTomasi/trascrittore](https://github.com/SebastianoTomasi/trascrittore):
   Docker Desktop, about 30 GB of disk, an NVIDIA GPU for speed. See its
@@ -71,7 +72,7 @@ Open the agent in the repository and ask in Italian:
 - "scrivimi il copione del video su …": the video script, before recording;
 - "monta il video di stasera": edit tonight's recordings;
 - "montami le clip della GoPro in <cartella>": tell an outing from its clips,
-  which stay in their folder;
+  which stay in their folder; you can then refine the proposal in Shotcut;
 - "dammi un feedback sul testo": feedback on what you said;
 - "fammi la thumbnail": three thumbnails for a final edit.
 

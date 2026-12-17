@@ -26,6 +26,7 @@ HLG = "arib-std-b67"
 PQ = "smpte2084"
 END_TOLERANCE_SEC = 0.05
 OUTPUT_FPS = 30000 / 1001
+FONT = "C\\:/Windows/Fonts/segoeuib.ttf"  # escaped for an ffmpeg filter
 
 
 @dataclass(frozen=True)
@@ -366,9 +367,18 @@ def audio_filter(s: Segment) -> str:
             + f"{fade_in},{fade_out}[a]")
 
 
+def ignore_rotation(unrotated: bool) -> list[str]:
+    """Input options that make ffmpeg ignore a clip's wrong rotation flag.
+
+    -display_rotation 0 rather than -noautorotate: with -noautorotate the output
+    keeps the flag, and a player would turn the frames, captions included.
+    """
+    return ["-display_rotation", "0"] if unrotated else []
+
+
 def segment_command(s: Segment, clip: Clip, source: Path, unrotated: bool, quality: dict,
                     font: str, title_font: str, output: Path) -> list[str]:
-    rotation = ["-noautorotate"] if unrotated else []
+    rotation = ignore_rotation(unrotated)
     cmd = ["ffmpeg", "-v", "error", "-y", *rotation,
            "-ss", f"{s.start:.3f}", "-t", f"{s.end - s.start:.3f}", "-i", str(source)]
     if s.audio == "ambiente":

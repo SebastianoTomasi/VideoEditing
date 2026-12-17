@@ -163,8 +163,37 @@ Most of these choices come from the research in
   segments are joined with the concat demuxer and the audio is normalized in
   the same pass with one-pass `loudnorm` to −14 LUFS and −1.5 dBTP. HDR is
   converted with `zscale` and `tonemap=hable`. A clip listed in
-  `senza_rotazione` is read with `-noautorotate`, for a GoPro clip whose
-  rotation flag is wrong. Original audio follows the speed through chained
+  `senza_rotazione` is read with `-display_rotation 0`, for a clip whose
+  rotation flag is wrong: with `-noautorotate` the output kept the flag, and a
+  player turned the frames, captions included. Each segment is written to a
+  `.parziale.mp4` file first, so one stopped halfway never takes the place of
+  a good one; `--solo` leaves the other segments' signatures as they were, so
+  a later run still renders those that changed. Original audio follows the
+  speed through chained
   `atempo`; ambient audio is the clip's own sound at normal speed from the
   segment's start. Video is encoded on the GPU: H.264 NVENC at CQ 26 for the
   1080p preview, HEVC NVENC at CQ 19 for the 2160p edit.
+- **`riprese_shotcut.py`:** the working copies are 1280×720 H.264 (NVENC,
+  CQ 26) at 29.97 fps with AAC audio, a keyframe every 15 frames and no
+  B-frames so Shotcut seeks to any frame quickly, padded to 16:9. A clip
+  needing neither HDR conversion nor rotation is decoded and scaled on the
+  GPU (`scale_cuda`), at about 6 times real time for a GoPro 4K 120 fps clip
+  against about 2 when the frames come down to the CPU. Every frame shows the
+  clip's number and `%{pts:hms}`, and the time of day when the clip's name
+  holds it, both with `drawtext`. A copy is made again when the clip, its
+  `senza_rotazione`, or the way copies are made changes (`firme.json` in the
+  copies' folder). The project is MLT XML as Shotcut 26.11.15 saves it: one
+  `avformat-novalidate` chain per copy, a `main_bin` playlist with every clip
+  whole, a black background track, track V1, and a tractor with Shotcut's
+  `mix` and `cairoblend` transitions; times are written as frames, and a
+  changed speed is a `timewarp` producer (`<speed>:<path>`). Reading accepts
+  frames, clock time, and SMPTE timecode, takes V1 as the first video track of
+  the tractor marked `shotcut`, multiplies a timewarp piece's times by its
+  speed, and turns a transition (a tractor with two tracks) into a cut in its
+  middle, so the length does not change. Each piece takes its settings from
+  the old segment of its clip it overlaps most (then the one at the same
+  speed, then the one with the closer edges), and an edge within a frame of
+  the old one keeps the old time. Shotcut's unsaved changes are its autosave
+  file, named after the MD5 of the project's path, and an open project shows
+  in its window title, read with `tasklist /V`
+  ([observed](../sources/free-video-editors-research.md#checked-on-the-first-outing-17-december-2026)).

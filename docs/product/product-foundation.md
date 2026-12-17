@@ -14,10 +14,13 @@ transcriber, belongs to Architecture and Implementation.
 ## Purpose
 
 VideoEditing turns the user's raw OBS recordings, or the footage of an outing,
-into a video ready to publish, without opening a video editor. A coding agent reads the transcript, proposes
+into a video ready to publish. A coding agent reads the transcript, proposes
 what to cut (retakes, misspoken sentences, digressions) and which waits to
 speed up, and joins the recordings in order; scripts render the edit and check
-it. The user decides; the agent does the work.
+it. The user decides; the agent does the work. A screencast is edited without
+opening a video editor; the footage of an outing the user may also cut by hand
+in Shotcut, on a project the agent prepares
+([ADR 0004](../adr/0004-footage-is-cut-in-shotcut.md)).
 
 Without it, every video costs the user hours of manual editing, or never comes
 out.
@@ -53,7 +56,8 @@ The project's author is the first user; anyone with the same setup may use the
 repository as it is, without support
 ([ADR 0002](../adr/0002-other-people-may-use-the-repository.md)). The system
 may assume that ffmpeg, Docker with GPU access, the local transcriber, Edge,
-and Codex are installed, and that the user can read a table of timestamps. It
+and Codex are installed, Shotcut too for the footage of an outing, and that
+the user can read a table of timestamps. It
 has no graphical interface and no installer. Throughout the documentation,
 "this PC" is the PC of the user running the system.
 
@@ -86,7 +90,9 @@ The agent never cuts on its own. Before rendering, it proposes the cut list:
 what each stretch contains and whether to keep it, cut it, or speed it up,
 with the estimated length of the edit. It renders only after the user
 approves. Afterwards the user can ask for corrections by quoting timestamps of
-the edit ("put back the sentence at 3:20"), and the agent renders again.
+the edit ("put back the sentence at 3:20"), and the agent renders again. For
+the footage of an outing the proposal also opens in Shotcut, where the user can
+change it by hand; the edit then follows the project the user saved.
 
 ## Data and privacy
 
@@ -146,7 +152,8 @@ These are outside the product for now; each would need a new decision:
 - music, voice-over, and color grading beyond lifting dark clips;
 - vertical videos and shorts, kept for later in
   [SebastianoTomasi/VideoEditing#1](https://github.com/SebastianoTomasi/VideoEditing/issues/1);
-- exporting a timeline to a video editor such as DaVinci Resolve or Premiere;
+- exporting a timeline to a video editor such as DaVinci Resolve or Premiere,
+  apart from the Shotcut project of the footage of an outing;
 - blurring parts of the screen.
 
 ## Success criteria

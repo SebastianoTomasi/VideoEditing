@@ -35,20 +35,41 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from comune import UserError, fmt, main_wrapper, run  # noqa: E402
 from riprese_comune import (  # noqa: E402
-    EDIT, EDIT_MAP, PREVIEW, SEGMENTS, check_segments, edit_map, parse_segments, read_clips,
+    EDIT, EDIT_MAP, FONT, PREVIEW, SEGMENTS, check_segments, edit_map, parse_segments, read_clips,
     segment_command,
 )
 
-FONT = "C\\:/Windows/Fonts/segoeuib.ttf"
 TITLE_FONT_FILE = Path(__file__).resolve().parents[1] / "canale" / "font" / "Anton-Regular.ttf"
 QUALITY = {
     "anteprima": {"w": 1920, "h": 1080, "cq": 26, "codec": "h264_nvenc", "out": PREVIEW},
     "finale": {"w": 3840, "h": 2160, "cq": 19, "codec": "hevc_nvenc", "out": EDIT},
 }
+# changing how a segment is rendered changes this, so segments rendered before are made again
+# (2: a wrong rotation flag no longer stays in the output)
+RENDER_VERSION = 2
 
 
 def ffmpeg_path(path: Path) -> str:
     return path.as_posix().replace(":", "\\:")
+
+
+def render_plan(names: list[str], signatures: list[str], old: dict, exists: list[bool],
+                only: set[int] | None) -> tuple[list[int], dict]:
+    """Which segments to render, and the signatures to keep for next time.
+
+    A segment is rendered when its file is missing, when it is in --solo, or,
+    without --solo, when its settings changed. One left out by --solo keeps its
+    old signature, so a later run still renders it if it changed.
+    """
+    redo, kept = [], {}
+    for i, (name, signature) in enumerate(zip(names, signatures)):
+        changed = old.get(name) != signature
+        if not exists[i] or (i in only if only is not None else changed):
+            redo.append(i)
+            kept[name] = signature
+        elif name in old:
+            kept[name] = old[name]
+    return redo, kept
 
 
 def main() -> None:
@@ -80,21 +101,24 @@ def main() -> None:
     only = {int(x) for x in args.solo.split(",")} if args.solo else None
     signatures_path = work / "firme.json"
     old = json.loads(signatures_path.read_text(encoding="utf-8")) if signatures_path.exists() else {}
-    new, listing = {}, []
-    for i, s in enumerate(segments):
+    outputs = [work / f"{i:03d}.mp4" for i in range(len(segments))]
+    signatures = [json.dumps([RENDER_VERSION, repr(s), s.clip in unrotated], ensure_ascii=False)
+                  for s in segments]
+    redo, new = render_plan([o.name for o in outputs], signatures, old, [o.exists() for o in outputs], only)
+    for i in redo:
+        s, output = segments[i], outputs[i]
         clip = clips[s.clip]
-        signature = json.dumps([repr(s), s.clip in unrotated], ensure_ascii=False)
-        output = work / f"{i:03d}.mp4"
-        redo = i in only if only is not None else (old.get(output.name) != signature or not output.exists())
-        if redo:
-            print(f"  segmento {i}: clip {s.clip} {s.start}–{s.end}", flush=True)
-            cmd = segment_command(s, clip, clip_folder / clip.name, s.clip in unrotated, quality,
-                                  FONT, title_font, output)
-            result = run(cmd)
-            if result.returncode != 0:
-                raise UserError(f"segmento {i} non riuscito: {result.stderr.strip()[-800:]}")
-        new[output.name] = signature
-        listing.append(f"file '{output.as_posix()}'")
+        print(f"  segmento {i}: clip {s.clip} {s.start}–{s.end}", flush=True)
+        # a segment stopped halfway must not take the place of the good one
+        partial = output.with_name(output.stem + ".parziale.mp4")
+        cmd = segment_command(s, clip, clip_folder / clip.name, s.clip in unrotated, quality,
+                              FONT, title_font, partial)
+        result = run(cmd)
+        if result.returncode != 0:
+            raise UserError(f"segmento {i} non riuscito: {result.stderr.strip()[-800:]}")
+        partial.replace(output)
+    # absolute: the concat demuxer reads a relative path from the list's own folder
+    listing = [f"file '{o.resolve().as_posix()}'" for o in outputs]
     signatures_path.write_text(json.dumps(new, ensure_ascii=False, indent=0), encoding="utf-8")
     (work / "lista.txt").write_text("\n".join(listing), encoding="utf-8")
 
