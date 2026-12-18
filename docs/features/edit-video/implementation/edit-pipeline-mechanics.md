@@ -168,10 +168,16 @@ Most of these choices come from the research in
   is the nearest one. A clip listed in `senza_rotazione` is read with
   `-display_rotation 0`, for a clip whose rotation flag is wrong: with
   `-noautorotate` the output kept the flag, and a player turned the frames,
-  captions included. Each segment is written to a `.parziale.mp4` file first,
-  so one stopped halfway never takes the place of a good one; `--solo` leaves
-  the other segments' signatures as they were, so a later run still renders
-  those that changed, and nothing is joined until then. Video is encoded on the
+  captions included. A rendered segment is named after the clip and a hash of
+  the ffmpeg command that makes it, without the folders, so the same frames are
+  found again wherever the segment is in the list, two equal segments share a
+  file, and a change in how segments are rendered renders them all again. It is
+  written to a `.parziale.mp4` file first: a file with its final name is a
+  finished segment, and a render stopped halfway goes on from the first one
+  missing. `--solo` renders only the ones given, and nothing is joined while
+  others are missing. Once the edit is joined, the segments it no longer uses
+  are deleted, by that form of name, so nothing else in the folder is
+  touched. Video is encoded on the
   GPU: H.264 NVENC at CQ 26 for the 1080p preview, HEVC NVENC at CQ 19 for the
   2160p edit, and the segments are joined with the concat demuxer.
 - **Color:** GoPro clips are full range and phone clips TV range, and one

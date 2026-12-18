@@ -131,6 +131,9 @@ in their own folder.
   a clip below its frame rate, or takes ambient audio past the end of the
   clip, and a sound whose file is missing, and reports every such segment
   before rendering anything. It never writes to the clip folder.
+- `riprese_monta.py` renders a segment only when its frames are not already
+  rendered, whatever its place in the list, and deletes only the rendered
+  segments it named itself, after the edit that no longer uses them is written.
 - A piece has the same number of frames in Shotcut and in the edit, and every
   segment's audio and every sound start on the sample where their frame
   starts, so nothing drifts along the edit. `riprese_monta.py` stops when a

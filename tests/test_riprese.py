@@ -12,6 +12,7 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 
 import comune  # noqa: E402
+import riprese_monta  # noqa: E402
 from comune import UserError  # noqa: E402
 from riprese_audio import (  # noqa: E402
     CLICK, CROSS, HZ, LONG, add_at, build, clip_gain, gain_under, heard, lay_out, placed_sounds,
@@ -19,9 +20,9 @@ from riprese_audio import (  # noqa: E402
 )
 from riprese_comune import (  # noqa: E402
     Clip, Segment, Sound, atempo, check_segments, clip_line, compact_transcript, edit_map, frames,
-    list_clips, parse_probe, parse_segments, picture, segment_command, sentences_by_clip, video_filter,
+    list_clips, parse_probe, parse_segments, segment_command, sentences_by_clip, video_filter,
+    write_clips,
 )
-from riprese_monta import render_plan  # noqa: E402
 from riprese_prepara import frame_times, sheet_layout  # noqa: E402
 from riprese_shotcut import (  # noqa: E402
     FPS, autosave, carry, clip_start, copy_command, copy_name, mlt_seconds, open_in_shotcut, project_xml,
@@ -221,12 +222,6 @@ class FilterTests(unittest.TestCase):
         # the first frame is the nearest to the start, not the next one
         self.assertAlmostEqual(float(cmd[cmd.index("-ss") + 1]), 30 / FPS - 0.5 / 119.88, places=3)
 
-    def test_a_change_to_the_audio_keeps_the_rendered_picture(self):
-        s = Segment("001", 0, 5, caption="Venerdì")
-        self.assertEqual(picture(s), picture(Segment("001", 0, 5, caption="Venerdì", audio="muto", volume=0.5,
-                                                     sounds=(Sound(clip="002", end=1),))))
-        self.assertNotEqual(picture(s), picture(Segment("001", 0, 5)))
-
 
 class AudioTests(unittest.TestCase):
     clips = {"001": gopro("001", duration=60.0), "002": iphone("002", duration=20.0)}
@@ -352,21 +347,126 @@ class AudioTests(unittest.TestCase):
                 self.assertLessEqual(abs(found - wanted), 1)
 
 
-class RenderPlanTests(unittest.TestCase):
-    names = ["000.mp4", "001.mp4", "002.mp4"]
+class RenderTests(unittest.TestCase):
+    """riprese_monta.py on a real folder, with ffmpeg replaced: which segments it renders, joins, and deletes."""
 
-    def test_only_changed_or_missing_segments(self):
-        redo, kept = render_plan(self.names, ["a", "B", "c"], {"000.mp4": "a", "001.mp4": "b", "002.mp4": "c"},
-                                 [True, True, False], None)
-        self.assertEqual(redo, [1, 2])
-        self.assertEqual(kept, {"000.mp4": "a", "001.mp4": "B", "002.mp4": "c"})
+    def setUp(self):
+        self.folder = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.folder)
+        self.work = self.folder / "segmenti_tmp" / "anteprima"
+        write_clips(self.folder, Path("C:/clip"), [gopro("001", duration=60.0), iphone("002")])
+        self.breaks_at = None
 
-    def test_solo_keeps_the_old_signature_of_what_it_skips(self):
-        old = {"000.mp4": "a", "001.mp4": "b", "002.mp4": "c"}
-        redo, kept = render_plan(self.names, ["A", "B", "c"], old, [True, True, True], {1})
-        self.assertEqual(redo, [1])
-        # 000 changed but was skipped: its old signature stays, so the next run renders it
-        self.assertEqual(kept, {"000.mp4": "a", "001.mp4": "B", "002.mp4": "c"})
+    def fake_run(self, cmd):
+        """Write what ffmpeg would: a segment's file holds its frames' count and the filters that made them."""
+        output = Path(cmd[-1])
+        if cmd[0] == "ffprobe":
+            return subprocess.CompletedProcess(cmd, 0, output.read_text(encoding="utf-8").split()[0], "")
+        if "concat" in cmd:
+            listing = (self.work / "lista.txt").read_text(encoding="utf-8").splitlines()
+            self.joined = [Path(line[len("file '"):-1]) for line in listing]
+            self.assertTrue(all(p.exists() for p in self.joined))
+            output.write_text("montaggio", encoding="utf-8")
+            return subprocess.CompletedProcess(cmd, 0, "", "")
+        output.write_text(f"{cmd[cmd.index('-frames:v') + 1]} {cmd[cmd.index('-ss') + 1]}", encoding="utf-8")
+        if len(self.rendered) == self.breaks_at:
+            return subprocess.CompletedProcess(cmd, 1, "", "disco pieno")
+        self.rendered.append(cmd[cmd.index("-ss") + 1])
+        return subprocess.CompletedProcess(cmd, 0, "", "")
+
+    def render(self, *segments, solo=None, unrotated=()):
+        """Run the script on these segments; how many it rendered, None joined if it stopped before that."""
+        data = {"senza_rotazione": list(unrotated), "segmenti": list(segments)}
+        (self.folder / "segmenti.json").write_text(json.dumps(data), encoding="utf-8")
+        self.rendered, self.joined = [], None
+        argv = ["riprese_monta.py", str(self.folder), *(["--solo", solo] if solo else [])]
+
+        def build(segments, clips, clip_folder, folder, timeline):
+            timeline.write_bytes(b"")
+
+        def level(timeline, leveled):
+            leveled.write_bytes(b"")
+            return "anull"
+
+        with mock.patch.object(sys, "argv", argv), mock.patch("builtins.print"), \
+                mock.patch.multiple("riprese_monta", run=self.fake_run, build=build, level=level):
+            riprese_monta.main()
+        return len(self.rendered)
+
+    def files(self):
+        return sorted(p.name for p in self.work.glob("*.mp4"))
+
+    @staticmethod
+    def segment(start, end, clip="001", **kw):
+        return {"clip": clip, "da": start, "a": end, **kw}
+
+    def test_a_split_renders_only_its_pieces(self):
+        s = self.segment
+        before, after = s(0, 5), [s(30, 35), s(2, 6, "002"), s(40, 45)]
+        self.assertEqual(self.render(before, s(10, 20), *after), 5)
+        self.assertEqual(self.render(before, s(10, 20), *after), 0)
+        split = [s(10, 14), s(14, 15, audio="muto"), s(15, 20)]
+        self.assertEqual(self.render(before, *split, *after), 3)
+        self.assertEqual([p.read_text(encoding="utf-8").split()[0] for p in self.joined],
+                         [str(Segment(x["clip"], x["da"], x["a"]).frames) for x in [before, *split, *after]])
+
+    def test_removing_or_moving_a_piece_renders_nothing(self):
+        a, b, c = self.segment(0, 5), self.segment(10, 20), self.segment(30, 35)
+        self.render(a, b, c)
+        first, _, last = self.joined
+        self.assertEqual(self.render(c, a), 0)
+        self.assertEqual(self.joined, [last, first])
+        self.assertEqual(len(self.files()), 2)  # the piece removed does not stay behind
+
+    def test_an_interrupted_render_goes_on_from_where_it_stopped(self):
+        pieces = [self.segment(i * 5, i * 5 + 4) for i in range(5)]
+        self.breaks_at = 3
+        with self.assertRaises(UserError):
+            self.render(*pieces)
+        self.assertIsNone(self.joined)
+        self.breaks_at = None
+        self.assertEqual(self.render(*pieces), 2)
+        self.assertEqual(len(self.files()), 5)  # the piece stopped halfway is gone
+
+    def test_equal_segments_share_a_file(self):
+        a, b = self.segment(0, 5), self.segment(10, 20)
+        self.assertEqual(self.render(a, b, a), 2)
+        self.assertEqual(self.joined[0], self.joined[2])
+        self.assertEqual(self.render(a, b, a, solo="0,2"), 1)
+        self.assertEqual(len(self.joined), 3)
+
+    def test_solo_renders_what_it_is_given_and_waits_for_the_rest(self):
+        a, b, c = self.segment(0, 5), self.segment(10, 20), self.segment(30, 35)
+        self.render(a, b, c)
+        self.assertEqual(self.render(a, b, c, solo="1"), 1)  # again, though it was done
+        self.assertEqual(len(self.joined), 3)
+        a, b = self.segment(0, 6), self.segment(10, 21)
+        self.assertEqual(self.render(a, b, c, solo="1"), 1)
+        self.assertIsNone(self.joined)  # the first one changed and is not rendered yet
+        self.assertEqual(len(self.files()), 4)  # nothing is deleted before the edit is joined
+        self.assertEqual(self.render(a, b, c), 1)
+        self.assertEqual(len(self.files()), 3)
+
+    def test_only_what_changes_the_frames_renders_again(self):
+        s = self.segment(2, 6, "002")
+        self.render(s)
+        self.assertEqual(self.render({**s, "audio": "muto", "suoni": [{"clip": "001", "a": 1}]}), 0)
+        self.assertEqual(self.render({**s, "da": 2.004}), 0)  # the same frame
+        for change in ({"scritta": "Venerdì"}, {"luce": 0.2}, {"velocita": 2}, {"dissolvenza": "entrata"}):
+            self.assertEqual(self.render({**s, **change}), 1, change)
+        self.assertEqual(self.render(s, unrotated=["002"]), 1)
+
+    def test_only_its_own_files_are_deleted(self):
+        self.work.mkdir(parents=True)
+        others = ["000.mp4", "001 provino.mp4", "001-prova.mp4"]
+        for name in others:
+            (self.work / name).write_text("", encoding="utf-8")
+        outside = self.folder / "001-0123456789abcdef.mp4"
+        outside.write_text("", encoding="utf-8")
+        self.render(self.segment(0, 5))
+        self.render(self.segment(0, 6))
+        self.assertEqual(len(self.files()), len(others) + 1)
+        self.assertTrue(all((self.work / name).exists() for name in others) and outside.exists())
 
 
 def shotcut_project(entries: str, extra: str = "", track: str = "") -> str:

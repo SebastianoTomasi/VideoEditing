@@ -9,7 +9,7 @@ Only the standard library is used.
 from __future__ import annotations
 
 import json
-from dataclasses import asdict, dataclass, replace
+from dataclasses import asdict, dataclass
 from pathlib import Path
 
 from comune import UserError, run
@@ -477,11 +477,6 @@ def segment_command(s: Segment, clip: Clip, source: Path, unrotated: bool, quali
         "-pix_fmt", "yuv420p", "-color_range", "tv", "-colorspace", "bt709", "-color_primaries", "bt709",
         "-color_trc", "bt709", str(output),
     ]
-
-
-def picture(s: Segment) -> Segment:
-    """The segment without what only its audio depends on: what its rendered frames depend on."""
-    return replace(s, audio="originale", volume=None, sounds=())
 
 
 def edit_map(segments: list[Segment]) -> list[dict]:

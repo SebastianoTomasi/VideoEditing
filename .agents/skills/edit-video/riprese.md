@@ -129,9 +129,10 @@ The OBS steps of `SKILL.md` do not apply here (no `importa.py`, `prepara.py`,
    segment's start, so change it too when you move the start. Ask the user to
    save and close the project in Shotcut, and run `crea --forza`: it keeps
    the old project as `montaggio-<n>.mlt` and refuses while Shotcut has it
-   open. Then step 8 again: only the segments whose picture changed are rendered
-   again (`--solo 3,7` forces some). A segment is known by its place in the
-   list, so one added, split, or removed renders again all those after it.
+   open. Then step 8 again: only the segments whose picture changed are rendered,
+   so splitting a piece costs its new parts alone, and a render stopped halfway
+   goes on from there when you run it again (`--solo 3,7` renders only those,
+   again if they were done).
 10. **Final.** When the user says the preview is final:
    `python scripts/riprese_monta.py <video folder> --qualita finale` (4K
    HEVC, in the background). Then write `descrizione.txt` and `tag.txt` as in

@@ -29,16 +29,18 @@ it a segment of its own with "audio": "muto" and the sound.
 anteprima writes montaggio-anteprima.mp4 (1080p H.264), finale montaggio.mp4
 (2160p HEVC); both on the GPU (NVENC), in TV range bt709. The audio is built
 anew each time, with every clip brought toward the same loudness and the whole
-at -14 LUFS. Segments whose picture was already rendered with the same settings
-are reused; --solo renders again only the ones given, and joins nothing while
-others are still to be rendered. montaggio.json maps each segment to its time
-in the edit.
+at -14 LUFS. A segment whose frames were already rendered is reused, wherever
+it is in the list, also after a render stopped halfway; --solo renders only the
+ones given, again if they were done, and joins nothing while others are
+missing. montaggio.json maps each segment to its time in the edit.
 """
 
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -47,8 +49,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from comune import UserError, fmt, main_wrapper, run  # noqa: E402
 from riprese_audio import AAC, RAW_FORMAT, build, level  # noqa: E402
 from riprese_comune import (  # noqa: E402
-    EDIT, EDIT_MAP, FONT, OUTPUT_FPS, PREVIEW, SEGMENTS, check_segments, edit_map, parse_segments,
-    picture, read_clips, segment_command,
+    EDIT, EDIT_MAP, FONT, OUTPUT_FPS, PREVIEW, SEGMENTS, Clip, Segment, check_segments, edit_map,
+    parse_segments, read_clips, segment_command,
 )
 
 TITLE_FONT_FILE = Path(__file__).resolve().parents[1] / "canale" / "font" / "Anton-Regular.ttf"
@@ -56,32 +58,45 @@ QUALITY = {
     "anteprima": {"w": 1920, "h": 1080, "cq": 26, "codec": "h264_nvenc", "out": PREVIEW},
     "finale": {"w": 3840, "h": 2160, "cq": 19, "codec": "hevc_nvenc", "out": EDIT},
 }
-# changing how a segment is rendered changes this, so segments rendered before are made again
-# (2: a wrong rotation flag no longer stays in the output; 3: exact frames, no audio, TV range)
-RENDER_VERSION = 3
+RENDERED = re.compile(r".+-[0-9a-f]{16}(\.parziale)?\.mp4")  # the names segment_file gives
 
 
 def ffmpeg_path(path: Path) -> str:
     return path.as_posix().replace(":", "\\:")
 
 
-def render_plan(names: list[str], signatures: list[str], old: dict, exists: list[bool],
-                only: set[int] | None) -> tuple[list[int], dict]:
-    """Which segments to render, and the signatures to keep for next time.
+def segment_file(s: Segment, clip: Clip, unrotated: bool, quality: dict, title_font: str) -> str:
+    """The name of a segment's rendered file, made from the command that renders it.
 
-    A segment is rendered when its file is missing, when it is in --solo, or,
-    without --solo, when its settings changed. One left out by --solo keeps its
-    old signature, so a later run still renders it if it changed.
+    The same frames have the same name wherever the segment is in the list, and a
+    change in how segments are rendered changes every name. Folders are left out,
+    so moving the clips renders nothing again.
     """
-    redo, kept = [], {}
-    for i, (name, signature) in enumerate(zip(names, signatures)):
-        changed = old.get(name) != signature
-        if not exists[i] or (i in only if only is not None else changed):
-            redo.append(i)
-            kept[name] = signature
-        elif name in old:
-            kept[name] = old[name]
-    return redo, kept
+    cmd = segment_command(s, clip, Path(clip.name), unrotated, quality, FONT,
+                          title_font.rsplit("/", 1)[-1], Path("segmento.mp4"))
+    return f"{s.clip}-{hashlib.sha256(json.dumps(cmd).encode()).hexdigest()[:16]}.mp4"
+
+
+def render_plan(names: list[str], done: set[str], only: set[int] | None) -> list[int]:
+    """Which segments to render: those without a file or, with --solo, the ones given.
+
+    Two segments with the same frames share a file, rendered once.
+    """
+    first: dict[str, int] = {}
+    for i, name in enumerate(names):
+        if i in only if only is not None else name not in done:
+            first.setdefault(name, i)
+    return list(first.values())
+
+
+def clean(work: Path, used: set[str]) -> None:
+    """Delete the rendered segments the edit no longer uses, and nothing this script did not name."""
+    for path in work.glob("*.mp4"):
+        if path.name not in used and RENDERED.fullmatch(path.name):
+            try:
+                path.unlink()
+            except PermissionError:  # open in a player: it goes the next time
+                pass
 
 
 def check_frames(path: Path, expected: int, what: str) -> None:
@@ -120,17 +135,14 @@ def main() -> None:
     work = folder / "segmenti_tmp" / args.qualita
     work.mkdir(parents=True, exist_ok=True)
     only = {int(x) for x in args.solo.split(",")} if args.solo else None
-    signatures_path = work / "firme.json"
-    old = json.loads(signatures_path.read_text(encoding="utf-8")) if signatures_path.exists() else {}
-    outputs = [work / f"{i:03d}.mp4" for i in range(len(segments))]
-    signatures = [json.dumps([RENDER_VERSION, repr(picture(s)), s.clip in unrotated], ensure_ascii=False)
-                  for s in segments]
-    redo, new = render_plan([o.name for o in outputs], signatures, old, [o.exists() for o in outputs], only)
+    outputs = [work / segment_file(s, clips[s.clip], s.clip in unrotated, quality, title_font) for s in segments]
+    redo = render_plan([o.name for o in outputs], {p.name for p in work.glob("*.mp4")}, only)
+    print(f"  segmenti da fare: {len(redo)}", flush=True)
     for i in redo:
         s, output = segments[i], outputs[i]
         clip = clips[s.clip]
         print(f"  segmento {i}: clip {s.clip} {s.start}–{s.end}", flush=True)
-        # a segment stopped halfway must not take the place of the good one
+        # a file with its final name is a finished segment, so one stopped halfway has another
         partial = output.with_name(output.stem + ".parziale.mp4")
         cmd = segment_command(s, clip, clip_folder / clip.name, s.clip in unrotated, quality,
                               FONT, title_font, partial)
@@ -139,15 +151,13 @@ def main() -> None:
             raise UserError(f"segmento {i} non riuscito: {result.stderr.strip()[-800:]}")
         check_frames(partial, s.frames, f"segmento {i} (clip {s.clip})")
         partial.replace(output)
+    missing = [str(i) for i, o in enumerate(outputs) if not o.exists()]
+    if missing:
+        print(f"segmenti ancora da fare: {', '.join(missing)}. Rilancia senza --solo per unire il montaggio")
+        return
     # absolute: the concat demuxer reads a relative path from the list's own folder
     listing = [f"file '{o.resolve().as_posix()}'" for o in outputs]
-    signatures_path.write_text(json.dumps(new, ensure_ascii=False, indent=0), encoding="utf-8")
     (work / "lista.txt").write_text("\n".join(listing), encoding="utf-8")
-    stale = [str(i) for i, o in enumerate(outputs) if new.get(o.name) != signatures[i]]
-    if stale:
-        # their old frames no longer match the list: joined, the audio would not match the picture
-        print(f"segmenti ancora da rifare: {', '.join(stale)}. Rilancia senza --solo per unire il montaggio")
-        return
 
     print("  audio", flush=True)
     timeline, audio = work / "audio.f32", work / "audio-livellato.f32"
@@ -169,6 +179,7 @@ def main() -> None:
     except PermissionError:
         raise UserError(f"non riesco a sostituire {target.name}: è aperto in un player? Il nuovo è in {temporary.name}")
     (folder / EDIT_MAP).write_text(json.dumps(edit_map(segments), ensure_ascii=False, indent=1), encoding="utf-8")
+    clean(work, {o.name for o in outputs})
     print(f"fatto: {target.name}, {fmt(total)}")
 
 
