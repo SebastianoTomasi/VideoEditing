@@ -152,17 +152,21 @@ with these differences:
   ([ADR 0004](../../../adr/0004-footage-is-cut-in-shotcut.md)), on one track,
   with every clip whole beside it, on light copies of the clips that show the
   clip's number, its time, and the time of day. The user trims, moves,
-  removes, or brings back stretches and changes speeds, then saves; the edit
-  follows the saved project, and each stretch keeps the speed, audio,
-  caption, and title of the segment it came from. What the edit cannot render
-  (other tracks, filters, text, gaps) is reported to the user, and a
+  removes, or brings back stretches, changes speeds, mutes stretches, and lays
+  sounds over them, for example to cover a swear word, then saves; the edit
+  follows the saved project, and each stretch keeps the kind of audio, caption,
+  and title of the segment it came from. What the edit cannot render (other
+  video tracks, other filters, text, gaps) is reported to the user, and a
   transition becomes a straight cut.
 - **Corrections:** in Shotcut, or by quoting times of the preview. Each
   correction keeps the previous segment list with a number, and the previous
   Shotcut project when the agent writes a new one.
 - **Edit:** a preview first (1080p), then, when the user says it is final, the
-  edit in 4K. Audio is the original one, at -14 LUFS; phone HDR clips are
-  converted to SDR; dark cave clips may be brightened.
+  edit in 4K. Audio is the clips' own, with the sounds the user laid over it:
+  each clip is brought toward the same loudness, as far as its noise allows,
+  and the whole to about -14 LUFS. Every clip comes out with the same color
+  range, and phone HDR clips are converted to SDR; dark cave clips may be
+  brightened.
 - **Check:** one frame per segment and the transcript of the preview, to find
   sentences cut at a join and swearing left in.
 

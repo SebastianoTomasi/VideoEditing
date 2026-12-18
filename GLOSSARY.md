@@ -41,7 +41,8 @@ _Avoid_: proxy
 
 **Segment list** (_segmenti_):
 For footage, the stretches of the clips that make the edit, in order, each with
-its speed, audio, and caption; what it does not list is left out.
+its speed, audio, caption, and the sounds laid over it; what it does not list
+is left out.
 _Avoid_: cut list (for footage), timeline
 
 **Optional cut** (_taglio facoltativo_):

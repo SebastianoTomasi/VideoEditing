@@ -70,6 +70,25 @@ With Shotcut 26.11.15 and its `melt` 7.43.0, on the clips of the first outing:
   clip on the GPU ran at about 6 times real time, against about 2 when the
   frames came down to the CPU for scaling.
 
+## Checked while cutting (18 December 2026)
+
+On the same outing, cut in Shotcut by the user and rendered from the clips:
+
+- When two pieces on V1 share a producer, removing one with X removes the
+  other. With a producer for each piece it does not happen.
+- Shotcut keeps a Mute filter as a `volume` filter with `shotcut:filter`
+  `muteVolume` and `gain` 0, and a Gain / Volume filter as `volume` with
+  `audioGain` and `level` in dB, both inside the clip's producer. It opened
+  and saved a project with an audio track written by a script.
+- `melt` plays a project with a muted piece and a sound on an audio track, as
+  `riprese_shotcut.py crea` writes it, with the sound on the same samples as
+  the edit and silence under it.
+- Detach Audio turns off the clip's audio by setting its `astream` and
+  `audio_index` to −1, and the picture of the copy on the audio track by
+  setting `vstream` and `video_index` to −1
+  ([source](https://github.com/mltframework/shotcut/blob/master/src/commands/timelinecommands.cpp),
+  read, not tried).
+
 ## URLs
 
 1. https://www.mltframework.org/docs/mltxml/

@@ -35,12 +35,13 @@ The research that compared the editors is in
 ## Consequences
 
 - Shotcut documents its additions to MLT XML as subject to change. The agent
-  writes a minimal project, reads only the clips' track, and each Shotcut
-  upgrade is tested before it is relied on; the project was checked with
+  writes a minimal project, reads only the clips' track and the audio tracks,
+  and each Shotcut upgrade is tested before it is relied on; the project was checked with
   Shotcut 26.11.15.
-- What the user does in Shotcut that the edit cannot render (other tracks,
-  filters, text, gaps, transitions) is reported when the project is read,
-  not rendered.
+- Sounds on the audio tracks and muted pieces reach the edit, because covering
+  a word is part of cutting an outing. What else the user does in Shotcut that
+  the edit cannot render (other video tracks, other filters, text, gaps,
+  transitions) is reported when the project is read, not rendered.
 - The working copies take about 3 GB per hour of footage, in the video's
   folder; they are made again when needed.
 - The user needs Shotcut installed (`winget install Meltytech.Shotcut`).

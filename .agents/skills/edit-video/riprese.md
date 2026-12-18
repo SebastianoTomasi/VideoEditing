@@ -54,8 +54,8 @@ The OBS steps of `SKILL.md` do not apply here (no `importa.py`, `prepara.py`,
 5. **Segment list.** Write `segmenti.json`; a script that builds it is fine
    for long lists. Each segment has `clip`, `da`, `a` (seconds of the clip),
    and optionally `velocita`, `audio` (`originale`, `ambiente`, `muto`),
-   `volume`, `scritta`, `titolo`, `luce`, `dissolvenza`; the format is in the
-   docstring of `scripts/riprese_monta.py`. For wrong rotations use
+   `volume`, `scritta`, `titolo`, `luce`, `dissolvenza`, `suoni`; the format is
+   in the docstring of `scripts/riprese_monta.py`. For wrong rotations use
    `{"senza_rotazione": ["023"], "segmenti": [...]}`.
    - Start and end each spoken segment on the sentence times of the
      transcript per clip. A sentence marked `↦ NNN` continues in clip NNN:
@@ -67,6 +67,11 @@ The OBS steps of `SKILL.md` do not apply here (no `importa.py`, `prepara.py`,
      from the clip names plus the time in the clip.
    - Speed up silent walks (`velocita` 4, `audio` `ambiente`); lift dark cave
      clips with `luce` 0.2–0.35.
+   - A swear word in a sentence worth keeping can be covered instead of cut, if
+     the user agrees: the word becomes a segment of its own with `audio`
+     `muto`, and its `suoni` lay a phrase or a noise over it. Leave `volume` at
+     its default unless the user asks: each clip is already brought toward the
+     same loudness.
    - Run `python scripts/riprese_monta.py <video folder> --stima`: it refuses
      segments that pass the end of a clip or slow it too much, and gives the
      length. Trim until the length fits the kind of video.
@@ -87,14 +92,19 @@ The OBS steps of `SKILL.md` do not apply here (no `importa.py`, `prepara.py`,
      in the Playlist, to bring back a stretch;
    - trim, move, split, or remove pieces on V1, change a speed in
      Properties, then save with Ctrl+S and say so;
-   - only V1 counts: other tracks, filters, text, and gaps are left out of the
-     edit, and a transition becomes a straight cut in its middle.
+   - to cover a word, split the piece around it, give the middle one the Mute
+     filter, and put the sound on an audio track; its level is the Gain /
+     Volume filter;
+   - only V1 and the audio tracks count: other video tracks, other filters,
+     text, and gaps are left out of the edit, and a transition becomes a
+     straight cut in its middle.
 
    When the user has saved, run
    `python scripts/riprese_shotcut.py <video folder> leggi`. It writes
    `segmenti.json` from the project, keeping the previous one as
-   `segmenti-<n>.json`, and gives each piece the speed, audio, caption, and
-   title of the segment it came from. Report every `ATTENZIONE` line: a
+   `segmenti-<n>.json`, gives each piece the caption, title, and kind of audio
+   of the segment it came from, and takes from the project the speeds, the
+   muted pieces, and the sounds laid over them. Report every `ATTENZIONE` line: a
    caption or title whose piece was removed must be placed again if the user
    wants it. If it says Shotcut has unsaved changes, ask the user to save.
    The user saving and saying so approves the list; one who approves it
@@ -114,11 +124,14 @@ The OBS steps of `SKILL.md` do not apply here (no `importa.py`, `prepara.py`,
    you to read it (`leggi`, then step 8), or by quoting times of the preview.
    For those, map the times with `montaggio.json`; run `leggi` first, so
    nothing the user did in Shotcut is lost, then copy `segmenti.json` to
-   `segmenti-<n>.json` with the next free n and change it. Ask the user to
+   `segmenti-<n>.json` with the next free n and change it. A sound belongs to
+   the segment it starts on and moves with it; `inizio` counts from that
+   segment's start, so change it too when you move the start. Ask the user to
    save and close the project in Shotcut, and run `crea --forza`: it keeps
    the old project as `montaggio-<n>.mlt` and refuses while Shotcut has it
-   open. Then step 8 again: only the segments that changed are rendered again
-   (`--solo 3,7` forces some).
+   open. Then step 8 again: only the segments whose picture changed are rendered
+   again (`--solo 3,7` forces some). A segment is known by its place in the
+   list, so one added, split, or removed renders again all those after it.
 10. **Final.** When the user says the preview is final:
    `python scripts/riprese_monta.py <video folder> --qualita finale` (4K
    HEVC, in the background). Then write `descrizione.txt` and `tag.txt` as in

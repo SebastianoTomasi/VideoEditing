@@ -9,7 +9,7 @@ Only the standard library is used.
 from __future__ import annotations
 
 import json
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 
 from comune import UserError, run
@@ -26,6 +26,9 @@ HLG = "arib-std-b67"
 PQ = "smpte2084"
 END_TOLERANCE_SEC = 0.05
 OUTPUT_FPS = 30000 / 1001
+CAPTION_SEC = 5.0
+FADE_SEC = 0.8
+AUDIO_MODES = ("originale", "ambiente", "muto")
 FONT = "C\\:/Windows/Fonts/segoeuib.ttf"  # escaped for an ffmpeg filter
 
 
@@ -44,6 +47,12 @@ class Clip:
     @property
     def hdr(self) -> bool:
         return self.transfer in (HLG, PQ)
+
+
+def frames(seconds: float) -> int:
+    """The frame of the edit, or of a working copy, at a time. Shotcut's project
+    and the edit both count with it, so a piece has the same frames in the two."""
+    return round(seconds * OUTPUT_FPS)
 
 
 def clip_number(path: Path) -> str:
@@ -212,6 +221,25 @@ def compact_transcript(sentences: list[Sentence], clips: list[Clip]) -> str:
 
 
 @dataclass(frozen=True)
+class Sound:
+    """A sound laid over the edit, from a file or from a clip of the outing."""
+    file: str = ""  # absolute, or relative to the video's folder
+    clip: str = ""  # a clip's number, when the sound is that clip's audio
+    at: float = 0.0  # seconds after the start of its segment, in the edit
+    start: float = 0.0  # the stretch of the file that is heard
+    end: float = 0.0
+    gain: float = 0.0  # dB
+
+    @property
+    def frames(self) -> int:
+        return frames(self.end) - frames(self.start)
+
+    @property
+    def label(self) -> str:
+        return f"clip {self.clip}" if self.clip else Path(self.file).name
+
+
+@dataclass(frozen=True)
 class Segment:
     clip: str
     start: float
@@ -223,15 +251,53 @@ class Segment:
     title: str = ""  # large centered text, lines separated by \n
     light: float = 0.0  # gamma lift for dark clips, 0-0.5
     fade: str = ""  # entrata | uscita | entrambe
+    sounds: tuple[Sound, ...] = ()
 
     @property
     def out_duration(self) -> float:
         return (self.end - self.start) / self.speed
 
+    @property
+    def frames(self) -> int:
+        """Its exact length in the edit, the same as its piece in Shotcut."""
+        return frames(self.end / self.speed) - frames(self.start / self.speed)
+
+    @property
+    def first_moment(self) -> float:
+        """The time of the clip its first frame shows: start, on the frame grid."""
+        return frames(self.start / self.speed) * self.speed / OUTPUT_FPS
+
+    @property
+    def last_moment(self) -> float:
+        """The time of the clip where its last frame ends: end, on the frame grid."""
+        return frames(self.end / self.speed) * self.speed / OUTPUT_FPS
+
+    @property
+    def fades_in(self) -> bool:
+        return self.fade in ("entrata", "entrambe")
+
+    @property
+    def fades_out(self) -> bool:
+        return self.fade in ("uscita", "entrambe")
+
 
 _KEYS = {"clip": "clip", "da": "start", "a": "end", "velocita": "speed", "audio": "audio",
          "volume": "volume", "scritta": "caption", "titolo": "title", "luce": "light",
-         "dissolvenza": "fade"}
+         "dissolvenza": "fade", "suoni": "sounds"}
+_SOUND_KEYS = {"file": "file", "clip": "clip", "inizio": "at", "da": "start", "a": "end",
+               "guadagno": "gain"}
+
+
+def _parse_sound(item: dict, where: str) -> Sound:
+    unknown = set(item) - set(_SOUND_KEYS)
+    if unknown:
+        raise UserError(f"{where}: chiavi sconosciute in un suono {sorted(unknown)}")
+    if bool(item.get("file")) == bool(item.get("clip")):
+        raise UserError(f"{where}: un suono ha un file oppure una clip")
+    values = {_SOUND_KEYS[k]: v for k, v in item.items()}
+    if "clip" in values:
+        values["clip"] = str(values["clip"])
+    return Sound(**values)
 
 
 def parse_segments(data) -> tuple[list[Segment], set[str]]:
@@ -247,13 +313,30 @@ def parse_segments(data) -> tuple[list[Segment], set[str]]:
             raise UserError(f"segmento {i}: chiavi sconosciute {sorted(unknown)}")
         values = {_KEYS[k]: v for k, v in item.items()}
         values["clip"] = str(values["clip"])
+        values["sounds"] = tuple(_parse_sound(x, f"segmento {i}") for x in item.get("suoni", []))
         values.setdefault("audio", "originale" if float(values.get("speed", 1)) == 1 else "ambiente")
         segments.append(Segment(**values))
     return segments, unrotated
 
 
-def check_segments(segments: list[Segment], clips: dict[str, Clip]) -> list[str]:
-    """Every problem that would make a segment render wrong, one message each."""
+def _check_sound(sound: Sound, segment: Segment, clips: dict[str, Clip], folder: Path | None) -> list[str]:
+    problems = []
+    if sound.clip and sound.clip not in clips:
+        problems.append(f"la clip {sound.clip} non è in {CLIPS}")
+    if sound.file and folder is not None and not (folder / sound.file).is_file():
+        problems.append(f"non trovo {sound.file}")
+    if sound.start < 0 or sound.frames < 1:
+        problems.append("l'inizio deve venire prima della fine")
+    if not 0 <= frames(sound.at) < max(segment.frames, 1):
+        problems.append("deve cominciare dentro il suo segmento")
+    return [f"suono {sound.label}: {p}" for p in problems]
+
+
+def check_segments(segments: list[Segment], clips: dict[str, Clip], folder: Path | None = None) -> list[str]:
+    """Every problem that would make a segment render wrong, one message each.
+
+    With the video's folder it also looks for the files of the sounds.
+    """
     problems = []
     for i, s in enumerate(segments):
         where = f"segmento {i} (clip {s.clip} {s.start}–{s.end})"
@@ -267,12 +350,15 @@ def check_segments(segments: list[Segment], clips: dict[str, Clip]) -> list[str]
             problems.append(f"{where}: la clip dura {clip.duration:.2f} s, il segmento va oltre")
         if s.speed <= 0:
             problems.append(f"{where}: la velocità deve essere positiva")
-        elif s.speed < 1 and clip.fps * s.speed < OUTPUT_FPS - 0.5:
+            continue
+        if s.start < s.end and s.frames < 1:
+            problems.append(f"{where}: dura meno di un fotogramma")
+        if s.speed < 1 and clip.fps * s.speed < OUTPUT_FPS - 0.5:
             problems.append(
                 f"{where}: a {clip.fps:g} fps si può rallentare al massimo a "
                 f"{OUTPUT_FPS / clip.fps:.2f}, non a {s.speed}"
             )
-        if s.audio not in ("originale", "ambiente", "muto"):
+        if s.audio not in AUDIO_MODES:
             problems.append(f"{where}: audio deve essere originale, ambiente o muto")
         if s.audio == "ambiente" and s.start + s.out_duration > clip.duration + END_TOLERANCE_SEC:
             problems.append(f"{where}: l'audio ambiente supera la fine della clip; usa muto o accorcia")
@@ -280,15 +366,33 @@ def check_segments(segments: list[Segment], clips: dict[str, Clip]) -> list[str]
             problems.append(f"{where}: dissolvenza deve essere entrata, uscita o entrambe")
         if not 0 <= s.light <= 0.5:
             problems.append(f"{where}: luce va da 0 a 0.5")
+        for sound in s.sounds:
+            problems += [f"{where}: {p}" for p in _check_sound(sound, s, clips, folder)]
     return problems
 
 
 # --- filters --------------------------------------------------------------------
 
-HDR_TO_SDR = [
-    "zscale=t=linear:npl=203", "format=gbrpf32le", "zscale=p=bt709",
-    "tonemap=hable:desat=0", "zscale=t=bt709:m=bt709:r=tv", "format=yuv420p",
-]
+# What every rendered frame is, and is tagged as: GoPro clips are full range and
+# phone clips TV range, and one stream of the edit can only be one of them.
+BT709_TV = "setparams=range=tv:color_primaries=bt709:color_trc=bt709:colorspace=bt709"
+
+
+def hdr_to_sdr(transfer: str) -> list[str]:
+    """The filters that bring an HDR clip to bt709.
+
+    HLG is made to be watched as it is on an SDR screen, so its curve is kept and
+    only the wider colors are converted: a tonemap (hable) turned faces red. PQ
+    has no such reading and needs the tonemap.
+    """
+    source = "min=bt2020nc:pin=bt2020:t=linear"
+    if transfer == HLG:
+        steps = [f"zscale=tin=bt709:{source}:npl=100", "format=gbrpf32le", "zscale=p=bt709"]
+    else:
+        steps = [f"zscale=tin={transfer}:{source}:npl=203", "format=gbrpf32le", "zscale=p=bt709",
+                 "tonemap=hable:desat=0"]
+    # the phone's HDR side data would stay on frames that are no longer HDR
+    return steps + ["zscale=t=bt709:m=bt709:r=tv", "format=yuv420p", "sidedata=mode=delete"]
 
 
 def escape_text(text: str) -> str:
@@ -313,18 +417,18 @@ def video_filter(s: Segment, clip: Clip, width: int, height: int, font: str, tit
     duration = s.out_duration
     steps = []
     if clip.hdr:
-        steps += [f"zscale=tin={clip.transfer}:min=bt2020nc:pin=bt2020:" + HDR_TO_SDR[0].split("=", 1)[1]]
-        steps += HDR_TO_SDR[1:]
+        steps += hdr_to_sdr(clip.transfer)
     steps += [
         f"setpts=(PTS-STARTPTS)/{s.speed}",
         "fps=30000/1001",
-        f"scale={width}:{height}:force_original_aspect_ratio=decrease:flags=lanczos",
+        f"scale={width}:{height}:force_original_aspect_ratio=decrease:flags=lanczos"
+        ":out_range=tv:out_color_matrix=bt709",
         f"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2",
     ]
     if s.light:
         steps.append(f"eq=gamma={1 + s.light:.2f}:saturation={1 + s.light / 3:.2f}")
     k = height / 1080
-    if s.caption:
+    if s.caption:  # lasts CAPTION_SEC
         steps.append(
             f"drawtext=fontfile='{font}':text='{escape_text(s.caption)}':x={int(60 * k)}:y=h-{int(110 * k)}"
             f":fontsize={int(40 * k)}:fontcolor=white:shadowcolor=black@0.8:shadowx={int(2 * k)}:shadowy={int(2 * k)}"
@@ -339,32 +443,14 @@ def video_filter(s: Segment, clip: Clip, width: int, height: int, font: str, tit
             f":shadowx={int(3 * k)}:shadowy={int(3 * k)}"
             f":alpha='if(lt(t,0.6),t/0.6,if(lt(t,{duration - 0.8:.2f}),1,max(0,({duration:.2f}-t)/0.8)))'"
         )
-    if s.fade in ("entrata", "entrambe"):
+    if s.fades_in:
         steps.append("fade=t=in:st=0:d=0.8")
-    if s.fade in ("uscita", "entrambe"):
+    if s.fades_out:
         steps.append(f"fade=t=out:st={max(0.0, duration - 0.8):.2f}:d=0.8")
-    steps.append("format=yuv420p")
+    # the last frame is repeated when the clip ends a few frames early: the command
+    # takes exactly the segment's frames
+    steps += ["format=yuv420p", BT709_TV, "tpad=stop_mode=clone:stop_duration=1"]
     return ",".join(steps)
-
-
-def audio_filter(s: Segment) -> str:
-    """The audio chain ending in [a]. Input [0:a] is the segment, [1:a] the ambient stretch."""
-    duration = s.out_duration
-    long_in = s.fade in ("entrata", "entrambe")
-    long_out = s.fade in ("uscita", "entrambe")
-    if s.audio == "originale":
-        volume = 1.0 if s.volume is None else s.volume
-        chain = "[0:a]asetpts=PTS-STARTPTS," + (atempo(s.speed) + "," if s.speed != 1 else "") + f"volume={volume}"
-    elif s.audio == "ambiente":
-        volume = 0.6 if s.volume is None else s.volume
-        chain = f"[1:a]asetpts=PTS-STARTPTS,volume={volume},apad"
-    else:
-        chain = "anullsrc=r=48000:cl=stereo"
-    fade_in = "afade=t=in:d=0.8" if long_in else "afade=t=in:d=0.05"
-    fade_out = (f"afade=t=out:st={max(0.0, duration - 0.8):.3f}:d=0.8" if long_out
-                else f"afade=t=out:st={max(0.0, duration - 0.05):.3f}:d=0.05")
-    return (chain + f",aresample=48000,aformat=channel_layouts=stereo,atrim=0:{duration:.3f},"
-            + f"{fade_in},{fade_out}[a]")
 
 
 def ignore_rotation(unrotated: bool) -> list[str]:
@@ -378,24 +464,31 @@ def ignore_rotation(unrotated: bool) -> list[str]:
 
 def segment_command(s: Segment, clip: Clip, source: Path, unrotated: bool, quality: dict,
                     font: str, title_font: str, output: Path) -> list[str]:
-    rotation = ignore_rotation(unrotated)
-    cmd = ["ffmpeg", "-v", "error", "-y", *rotation,
-           "-ss", f"{s.start:.3f}", "-t", f"{s.end - s.start:.3f}", "-i", str(source)]
-    if s.audio == "ambiente":
-        cmd += ["-ss", f"{s.start:.3f}", "-t", f"{s.out_duration:.3f}", "-i", str(source)]
-    graph = f"[0:v]{video_filter(s, clip, quality['w'], quality['h'], font, title_font)}[v];{audio_filter(s)}"
-    return cmd + [
-        "-filter_complex", graph, "-map", "[v]", "-map", "[a]", "-t", f"{s.out_duration:.3f}",
+    """Render a segment's frames, without audio: riprese_audio.py builds the edit's audio whole."""
+    # half a frame of the clip early, so the first frame is the nearest one and not the next
+    seek = max(0.0, s.first_moment - 0.5 / clip.fps)
+    length = s.frames * s.speed / OUTPUT_FPS + 0.2 * s.speed
+    return [
+        "ffmpeg", "-v", "error", "-y", *ignore_rotation(unrotated),
+        "-ss", f"{seek:.4f}", "-t", f"{length:.4f}", "-i", str(source),
+        "-filter_complex", f"[0:v]{video_filter(s, clip, quality['w'], quality['h'], font, title_font)}[v]",
+        "-map", "[v]", "-an", "-frames:v", str(s.frames),
         "-c:v", quality["codec"], "-preset", "p5", "-rc", "vbr", "-cq", str(quality["cq"]), "-b:v", "0",
-        "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k", "-ar", "48000", str(output),
+        "-pix_fmt", "yuv420p", "-color_range", "tv", "-colorspace", "bt709", "-color_primaries", "bt709",
+        "-color_trc", "bt709", str(output),
     ]
+
+
+def picture(s: Segment) -> Segment:
+    """The segment without what only its audio depends on: what its rendered frames depend on."""
+    return replace(s, audio="originale", volume=None, sounds=())
 
 
 def edit_map(segments: list[Segment]) -> list[dict]:
     """Each segment with its start and end in the edit, for corrections."""
-    out, t = [], 0.0
+    out, at = [], 0
     for s in segments:
-        out.append({"inizio": round(t, 2), "fine": round(t + s.out_duration, 2),
+        out.append({"inizio": round(at / OUTPUT_FPS, 2), "fine": round((at + s.frames) / OUTPUT_FPS, 2),
                     "clip": s.clip, "da": s.start, "a": s.end, "velocita": s.speed})
-        t += s.out_duration
+        at += s.frames
     return out

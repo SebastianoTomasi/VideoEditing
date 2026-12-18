@@ -157,22 +157,54 @@ Most of these choices come from the research in
   starts; one that runs past the end of its clip is clamped there and marked
   with the next clip's number, because the joined audio lets a sentence cross
   two clips.
-- **`riprese_monta.py`:** each segment is its own ffmpeg run (seek, then
-  `setpts` for the speed, `fps=30000/1001`, scale and pad to 16:9), so a
-  correction renders again only the segments whose settings changed; the
-  segments are joined with the concat demuxer and the audio is normalized in
-  the same pass with one-pass `loudnorm` to −14 LUFS and −1.5 dBTP. HDR is
-  converted with `zscale` and `tonemap=hable`. A clip listed in
-  `senza_rotazione` is read with `-display_rotation 0`, for a clip whose
-  rotation flag is wrong: with `-noautorotate` the output kept the flag, and a
-  player turned the frames, captions included. Each segment is written to a
-  `.parziale.mp4` file first, so one stopped halfway never takes the place of
-  a good one; `--solo` leaves the other segments' signatures as they were, so
-  a later run still renders those that changed. Original audio follows the
-  speed through chained
-  `atempo`; ambient audio is the clip's own sound at normal speed from the
-  segment's start. Video is encoded on the GPU: H.264 NVENC at CQ 26 for the
-  1080p preview, HEVC NVENC at CQ 19 for the 2160p edit.
+- **`riprese_monta.py`, the picture:** each segment is its own ffmpeg run
+  without audio (seek, then `setpts` for the speed, `fps=30000/1001`, scale and
+  pad to 16:9), so a correction renders again only the segments whose picture
+  changed. A segment's length is the difference between the frames of its two
+  ends, the same count as in the Shotcut project, so pieces of a split add up
+  to the whole; `-frames:v` takes exactly that many, the last one repeated when
+  the clip ends a few frames early, and `ffprobe` counts them before the
+  segment is kept. The seek goes half a source frame early, so the first frame
+  is the nearest one. A clip listed in `senza_rotazione` is read with
+  `-display_rotation 0`, for a clip whose rotation flag is wrong: with
+  `-noautorotate` the output kept the flag, and a player turned the frames,
+  captions included. Each segment is written to a `.parziale.mp4` file first,
+  so one stopped halfway never takes the place of a good one; `--solo` leaves
+  the other segments' signatures as they were, so a later run still renders
+  those that changed, and nothing is joined until then. Video is encoded on the
+  GPU: H.264 NVENC at CQ 26 for the 1080p preview, HEVC NVENC at CQ 19 for the
+  2160p edit, and the segments are joined with the concat demuxer.
+- **Color:** GoPro clips are full range and phone clips TV range, and one
+  stream can only be one of them, so `scale` brings every segment to TV range
+  and the bt709 matrix, and the frames and the encoder are tagged the same. An
+  HLG clip keeps its curve, which is made to be watched as it is on an SDR
+  screen, and only its colors are converted from bt2020 with `zscale`: with
+  `tonemap=hable` faces came out red
+  ([compared](../sources/footage-audio-and-color-checks.md#hlg-to-sdr)). A PQ
+  clip still goes through `tonemap=hable`. The HDR side data is dropped.
+- **`riprese_audio.py`, used by `riprese_monta.py`:** the whole audio is built
+  on one file of raw 32-bit float stereo at 48 kHz, where frame n starts at
+  sample 1601.6 n, rounded. ffmpeg gives each segment's audio as exactly as
+  many samples as its frames take, and Python adds them where they overlap: at
+  a cut, each side goes 0.05 s past it and the two cross-fade (longer brought
+  back pieces of the words cut); where a segment goes on from the one before,
+  nothing is faded; beside a muted segment, and where the clip has nothing
+  more or what follows in it is muted elsewhere in the edit, a 0.01 s fade
+  stops the click. Original audio follows the speed through
+  chained `atempo`; ambient audio is the clip's own sound at normal speed from
+  the segment's start: for a slowed segment it runs past the segment's end, and
+  falls silent where it meets a muted stretch.
+- **Loudness:** each clip is measured on the stretches that are heard
+  (`ebur128`) and brought toward −20 LUFS, by at most +13 or −8 dB so a quiet
+  clip does not become hiss; a sound laid over the edit follows the gain of the
+  clip under its middle, or of the nearest heard one if that clip never is,
+  because the user set its level against what is heard there. The
+  whole goes through `acompressor` (2.5:1 above −22 dB), one-pass `loudnorm` to
+  −14 LUFS, and `alimiter` at −2.5 dBFS and 192 kHz, since loudnorm alone lets
+  peaks past 0 dBFS. The limiter takes some loudness away: the gain before it
+  is raised, measuring up to three times. The AAC is at 256 kb/s, because at
+  192 ffmpeg's encoder brought the peaks back past 0 dBFS
+  ([measured](../sources/footage-audio-and-color-checks.md#loudness-and-peaks)).
 - **`riprese_shotcut.py`:** the working copies are 1280×720 H.264 (NVENC,
   CQ 26) at 29.97 fps with AAC audio, a keyframe every 15 frames and no
   B-frames so Shotcut seeks to any frame quickly, padded to 16:9. A clip
@@ -184,16 +216,28 @@ Most of these choices come from the research in
   `senza_rotazione`, or the way copies are made changes (`firme.json` in the
   copies' folder). The project is MLT XML as Shotcut 26.11.15 saves it: one
   `avformat-novalidate` chain per copy, a `main_bin` playlist with every clip
-  whole, a black background track, track V1, and a tractor with Shotcut's
-  `mix` and `cairoblend` transitions; times are written as frames, and a
-  changed speed is a `timewarp` producer (`<speed>:<path>`). Reading accepts
+  whole, a black background track, track V1, as many audio tracks as
+  overlapping sounds need, and a tractor with Shotcut's `mix` and `cairoblend`
+  transitions; times are written as frames, and a changed speed is a
+  `timewarp` producer (`<speed>:<path>`). Every piece and every sound has its
+  own producer, apart from the Playlist's. A muted segment has Shotcut's Mute
+  filter (`volume` with `shotcut:filter` `muteVolume`), and a sound's level is
+  its Gain / Volume filter (`audioGain`, `level` in dB). Reading accepts
   frames, clock time, and SMPTE timecode, a clock time taken to the nearest
   frame as MLT does (Shotcut writes it to the millisecond), takes V1 as the first video track of
   the tractor marked `shotcut`, multiplies a timewarp piece's times by its
   speed, and turns a transition (a tractor with two tracks) into a cut in its
-  middle, so the length does not change. Each piece takes its settings from
+  middle, so the length does not change. A piece is muted by a Mute filter that
+  is switched on, over the frames it covers, or when its producer's audio is
+  off (`audio_index` or `astream` at −1, as after Detach Audio). A sound goes
+  to the piece it starts on, with its offset from that piece's start and the
+  sum of the Gain / Volume filters of its clip and its track; a gain with
+  keyframes or on part of the sound, a changed speed, and a transition on an
+  audio track are reported, like a muted sound, one that passes the end of the
+  edit, a muted segment heard again, a piece slowed in Shotcut, and a caption,
+  title, or fade left on a piece too short for it. Each piece takes its settings from
   the old segment of its clip it overlaps most (then the one at the same
-  speed, then the one with the closer edges), and an edge within a frame of
+  speed, then the one with the closer edges), and an edge on the same frame as
   the old one keeps the old time. Shotcut's unsaved changes are its autosave
   file, named after the MD5 of the project's path, and an open project shows
   in its window title, read with `tasklist /V`
