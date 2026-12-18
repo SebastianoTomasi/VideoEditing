@@ -45,7 +45,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from comune import UserError, fmt, main_wrapper, run  # noqa: E402
-from riprese_audio import RAW_FORMAT, build, level  # noqa: E402
+from riprese_audio import AAC, RAW_FORMAT, build, level  # noqa: E402
 from riprese_comune import (  # noqa: E402
     EDIT, EDIT_MAP, FONT, OUTPUT_FPS, PREVIEW, SEGMENTS, check_segments, edit_map, parse_segments,
     picture, read_clips, segment_command,
@@ -158,9 +158,7 @@ def main() -> None:
     result = run([
         "ffmpeg", "-v", "error", "-y", "-f", "concat", "-safe", "0", "-i", str(work / "lista.txt"),
         *RAW_FORMAT, "-i", str(audio), "-map", "0:v", "-map", "1:a",
-        # at 192k ffmpeg's AAC brought back peaks past 0 dBFS that the limiter had stopped
-        "-c:v", "copy", "-af", last_filters, "-c:a", "aac", "-b:a", "256k",
-        "-ar", "48000", "-movflags", "+faststart", str(temporary),
+        "-c:v", "copy", "-af", last_filters, *AAC, "-movflags", "+faststart", str(temporary),
     ])
     if result.returncode != 0:
         raise UserError(f"unione dei segmenti non riuscita: {result.stderr.strip()[-800:]}")

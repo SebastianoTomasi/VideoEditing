@@ -40,6 +40,9 @@ EDIT_LUFS = -14.0
 GAIN_LAST = 6.0  # dB, the most the whole edit is raised or lowered before its limiter
 COMPRESSOR = "acompressor=threshold=-22dB:ratio=2.5:attack=15:release=300:knee=6"
 LIMITER = "alimiter=limit=-2.5dB:level=false:attack=5:release=60:latency=1"
+# With its shortcuts on (noise in place of sound, intensity stereo, noise shaping) ffmpeg's AAC
+# brings back, here and there, peaks past 0 dBFS that the limiter had stopped.
+AAC = ["-c:a", "aac", "-b:a", "256k", "-aac_pns", "0", "-aac_is", "0", "-aac_tns", "0", "-ar", "48000"]
 WORKERS = 6
 MOST_INPUTS = 60  # stretches of a clip measured at once: Windows limits a command line to 32,767 characters
 

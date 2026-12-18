@@ -16,9 +16,15 @@ cannot be repeated from the repository.
   missing, measured again each time, brought them to −14.2, −14.5, −14.5, and
   −14.0 in three steps. A measurement takes about 18 s for 41 minutes, loudnorm
   about 150 s.
-- Peaks of one stretch of 240 s: −2.5 dBTP after the limiter, +1.7 after
-  ffmpeg's AAC at 192 kb/s, −1.8 at 256 kb/s, −1.9 at 320 kb/s.
-- The whole edit of 41 minutes, at 256 kb/s: −14.2 LUFS, peak −0.5 dBTP,
+- ffmpeg's AAC brings single peaks back after the limiter, in a few points that
+  change with a 0.1 dB difference in the input. The whole edit, limited to
+  −2.5 dBFS, came out with a highest sample of +1.8 dBFS at 192 kb/s and of
+  +1.2 at 256 kb/s; with noise substitution off (`-aac_pns 0`) −1.2 and −1.4,
+  but −0.2 at 256 kb/s when the audio started 700 samples later. With intensity
+  stereo and temporal noise shaping off too, at 256 kb/s, it stayed between
+  −1.8 and −1.5 on five versions of the edit (three starting points, 0.1 dB up
+  and down). The quick coder (`-aac_coder fast`) reached +0.1.
+- The whole edit of 41 minutes, encoded that way: −14.2 LUFS, peak −1.4 dBTP,
   loudness range 8.2 LU. Normalizing it took 3 minutes.
 
 ## Color range

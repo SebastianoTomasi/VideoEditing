@@ -202,8 +202,9 @@ Most of these choices come from the research in
   whole goes through `acompressor` (2.5:1 above −22 dB), one-pass `loudnorm` to
   −14 LUFS, and `alimiter` at −2.5 dBFS and 192 kHz, since loudnorm alone lets
   peaks past 0 dBFS. The limiter takes some loudness away: the gain before it
-  is raised, measuring up to three times. The AAC is at 256 kb/s, because at
-  192 ffmpeg's encoder brought the peaks back past 0 dBFS
+  is raised, measuring up to three times. The AAC is at 256 kb/s without
+  ffmpeg's noise substitution, intensity stereo, and temporal noise shaping,
+  which brought single peaks back past 0 dBFS
   ([measured](../sources/footage-audio-and-color-checks.md#loudness-and-peaks)).
 - **`riprese_shotcut.py`:** the working copies are 1280×720 H.264 (NVENC,
   CQ 26) at 29.97 fps with AAC audio, a keyframe every 15 frames and no
