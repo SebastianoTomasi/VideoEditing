@@ -55,9 +55,27 @@ instructions live) are in the
   changed since the last check: the transcriber transcribes only the
   stretches of the edit around them, and the subtitles stay as they are.
 
+For the [footage of an outing](../product/edit-a-video.md#footage-of-an-outing)
+four scripts take the place of `importa.py`, `prepara.py`, and `monta.py`:
+
+- **`riprese_prepara.py`:** reads the clips in the user's folder, writes
+  `clip.json`, the joined audio, and the frame sheets.
+- **`riprese_trascrizione.py`:** has the transcriber transcribe the joined
+  audio once and writes the transcript per clip.
+- **`riprese_shotcut.py`:** makes the working copies of the clips, writes the
+  Shotcut project from the segment list, and reads the project the user saved
+  back into the segment list
+  ([ADR 0004](../../../adr/0004-footage-is-cut-in-shotcut.md)). It alone
+  writes the copies and the project; then Shotcut writes the project.
+- **`riprese_monta.py`:** checks the segment list against `clip.json` and
+  renders the preview or the final edit: the picture segment by segment, the
+  audio whole. It alone writes them.
+
 The scripts depend only on ffmpeg, ffprobe, the transcriber's launcher, the
-files in the video folders, and, for `originali.py`, Windows' Recycle Bin.
-They never call one another or the agent; the agent runs them.
+files in the video folders, for `originali.py` Windows' Recycle Bin, and, for
+`riprese_shotcut.py`, Shotcut's autosave folder and window titles, to know
+whether Shotcut has the project open or unsaved. They never call one another,
+the agent, or Shotcut; the agent runs them, and the user opens Shotcut.
 
 ## Files in a video's folder
 
@@ -86,6 +104,19 @@ that changes: its from–to in the recording's time, whether it is cut or sped
 up, the reason, and the words involved. Every stretch it does not list is
 kept.
 
+For the footage of an outing the folder holds instead `clip.json` (the clip
+folder and, for each clip, its length, format, HDR, rotation, and where its
+audio starts in the joined audio, written by `riprese_prepara.py`),
+`audio-tutte-le-clip.wav` and its transcript, `trascrizione-per-clip.md`
+(written by `riprese_trascrizione.py`), `segmenti.json` and earlier
+`segmenti-<n>.json` (the segment list, written by the agent or by
+`riprese_shotcut.py` from the project), `copie-shotcut/` (the working copies),
+`montaggio.mlt` and earlier `montaggio-<n>.mlt` (the Shotcut project), the
+sounds the user lays over the edit, if they keep them there,
+`montaggio-anteprima.mp4`, `montaggio.mp4`, and `montaggio.json` (written by
+`riprese_monta.py`), with `fotogrammi/` and `note.md` as above. The clips stay
+in their own folder.
+
 ## Invariants and failures
 
 - The edit depends only on the cut list and the recordings: rendering the same
@@ -96,6 +127,32 @@ kept.
   untouched.
 - `monta.py` refuses a cut that has no measured silence to fall into, and
   reports it.
+- `riprese_monta.py` refuses a segment that passes the end of its clip, slows
+  a clip below its frame rate, or takes ambient audio past the end of the
+  clip, and a sound whose file is missing, and reports every such segment
+  before rendering anything. It never writes to the clip folder.
+- `riprese_monta.py` renders a segment only when its frames are not already
+  rendered, whatever its place in the list, and deletes only the rendered
+  segments it named itself, after the edit that no longer uses them is written.
+- A piece has the same number of frames in Shotcut and in the edit, and every
+  segment's audio and every sound start on the sample where their frame
+  starts, so nothing drifts along the edit. `riprese_monta.py` stops when a
+  segment comes out with other frames than expected.
+- What the user muted in Shotcut is never heard in the edit: no cross-fade
+  reaches into a muted piece or takes audio from past its edge, and the sound
+  of a slowed piece stops where the clip reaches a muted one.
+- `riprese_shotcut.py` never overwrites a Shotcut project: it keeps the
+  previous one as `montaggio-<n>.mlt`, and refuses while the project is open
+  in Shotcut, which would save its own copy over the new one. Reading the
+  project keeps the previous segment list as `segmenti-<n>.json`, refuses
+  while Shotcut has unsaved changes to it or when track V1 uses files that are
+  not clips of the outing, and reports what the edit leaves out. The edit is
+  always rendered from the clips, never from the working copies: a sound taken
+  from a working copy is read from its clip. Each piece of the project has a
+  producer of its own, because when two share one, removing a piece in Shotcut
+  removes the wrong one.
+- When Docker Desktop is not running, the transcription opens it once, waits
+  up to 3 minutes for it, and tries again.
 - `prepara.py` stops on a transcript without sentence segments and reports
   that the transcriber must be updated.
 - When the transcriber is busy, a script waits and retries instead of starting

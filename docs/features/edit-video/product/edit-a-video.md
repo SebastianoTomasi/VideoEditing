@@ -130,6 +130,46 @@ subtitles.
   Recycle Bin; a correction asked for afterwards on one of those videos is
   refused, and the user is told why.
 
+## Footage of an outing
+
+The same feature edits the footage of an outing
+([Recordings handled](../../../product/product-foundation.md#recordings-handled)),
+with these differences:
+
+- **Material:** the clips stay in the user's folder
+  ([ADR 0003](../../../adr/0003-footage-stays-where-the-user-put-it.md)). The
+  agent transcribes their audio once, joined, and samples frames of every clip.
+- **What the user chooses first:** the kind of video (a story of 10–15 minutes,
+  a highlight, a short), where it will be published, and, when it is public,
+  that the people recognizable in it agreed.
+- **Proposal:** a segment list rather than a cut list: the stretches to keep,
+  in the order of the outing, each at normal speed, sped up, or slowed down,
+  with a caption naming the place and time where the story moves on, and a
+  title over the opening and closing shots. The user sees the scenes, what was
+  left out and why (swearing, strangers, private conversations), and the
+  length.
+- **Cutting by hand:** the proposal also opens in Shotcut
+  ([ADR 0004](../../../adr/0004-footage-is-cut-in-shotcut.md)), on one track,
+  with every clip whole beside it, on light copies of the clips that show the
+  clip's number, its time, and the time of day. The user trims, moves,
+  removes, or brings back stretches, changes speeds, mutes stretches, and lays
+  sounds over them, for example to cover a swear word, then saves; the edit
+  follows the saved project, and each stretch keeps the kind of audio, caption,
+  and title of the segment it came from. What the edit cannot render (other
+  video tracks, other filters, text, gaps) is reported to the user, and a
+  transition becomes a straight cut.
+- **Corrections:** in Shotcut, or by quoting times of the preview. Each
+  correction keeps the previous segment list with a number, and the previous
+  Shotcut project when the agent writes a new one.
+- **Edit:** a preview first (1080p), then, when the user says it is final, the
+  edit in 4K. Audio is the clips' own, with the sounds the user laid over it:
+  each clip is brought toward the same loudness, as far as its noise allows,
+  and the whole to about -14 LUFS. Every clip comes out with the same color
+  range, and phone HDR clips are converted to SDR; dark cave clips may be
+  brightened.
+- **Check:** one frame per segment and the transcript of the preview, to find
+  sentences cut at a join and swearing left in.
+
 ## Non-goals
 
 - Shortening pauses inside speech, or jump cuts: apart from waits, the pace
@@ -138,6 +178,7 @@ subtitles.
 
 ## Security screening
 
-`security-new-subject-or-data`: dismissed. The feature uses only the actors,
-subjects, and data classes declared in
+`security-new-subject-or-data`: addressed. The footage of an outing adds the
+people filmed as subjects; their protection (consent confirmed by the user,
+strangers and private conversations flagged) is declared in
 [Data and privacy](../../../product/product-foundation.md#data-and-privacy).

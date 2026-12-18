@@ -359,12 +359,32 @@ def words(text: str) -> list[str]:
     return re.findall(r"\w+", text.lower())
 
 
-def transcribe(media: Path, out_dir: Path, wait_limit_sec: float = 3600) -> Path:
+DOCKER_DESKTOP = Path(os.environ.get("ProgramFiles", "C:/Program Files")) / "Docker" / "Docker" / "Docker Desktop.exe"
+DOCKER_START_LIMIT_SEC = 180
+
+
+def start_docker(limit_sec: float = DOCKER_START_LIMIT_SEC) -> None:
+    """Open Docker Desktop and wait until the engine answers."""
+    if not DOCKER_DESKTOP.exists():
+        raise UserError(f"Docker Desktop non è avviato e non lo trovo in {DOCKER_DESKTOP}: aprilo e riprova")
+    print("Docker Desktop non è avviato: lo apro e aspetto che sia pronto…", file=sys.stderr)
+    subprocess.Popen([str(DOCKER_DESKTOP)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    deadline = time.monotonic() + limit_sec
+    while time.monotonic() < deadline:
+        if run(["docker", "info"]).returncode == 0:
+            return
+        time.sleep(5)
+    raise UserError("Docker Desktop non è diventato pronto in 3 minuti: controllalo e riprova")
+
+
+def transcribe(media: Path, out_dir: Path, wait_limit_sec: float = 3600, speakers: int | None = 1) -> Path:
     """Run the local transcriber on a file and return its JSON transcript.
 
     The transcript goes in a folder of its own inside out_dir, and the file
     stays where it is. When another transcription is running (exit status 3,
-    "busy"), wait and try again instead of starting a second one.
+    "busy"), wait and try again instead of starting a second one. When Docker
+    Desktop is not running, open it once and try again. speakers=None lets the
+    transcriber count the voices.
     """
     if not TRANSCRIBER.exists():
         raise UserError(
@@ -373,13 +393,19 @@ def transcribe(media: Path, out_dir: Path, wait_limit_sec: float = 3600) -> Path
         )
     args = [
         "powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(TRANSCRIBER),
-        "transcribe", str(media), "--speakers", "1", "--out-dir", str(out_dir),
+        "transcribe", str(media), *(["--speakers", str(speakers)] if speakers else []),
+        "--out-dir", str(out_dir),
     ]
     deadline = time.monotonic() + wait_limit_sec
+    docker_started = False
     while True:
         result = run(args)
         lines = [line for line in result.stdout.splitlines() if line.strip().startswith("{")]
         summary = json.loads(lines[-1]) if lines else {}
+        if summary.get("status") == "docker_not_running" and not docker_started:
+            start_docker()
+            docker_started = True
+            continue
         if summary.get("status") == "busy" or result.returncode == 3:
             if time.monotonic() > deadline:
                 raise UserError("il trascrittore è occupato da troppo tempo")
